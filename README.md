@@ -1,236 +1,272 @@
 # device_systems API
 
-API REST para la gestión de usuarios del sistema **device_systems**, construida con **FastAPI** y **Pydantic v2** como actividad integradora de SENA (GA1-220501096-01-AA1-EV07).
+API REST para la gestión de usuarios del sistema **device_systems**, construida con **FastAPI** y **Pydantic v2**.
+
+| Campo | Valor |
+|-------|-------|
+| **Actividad** | GA1-220501096-01-AA1-EV08 – FastAPI Intermedio |
+| **Tema** | CRUD completo, manejo de errores, Swagger/OpenAPI y Dependency Injection |
+| **Rama** | `feature/GA1-EV08-crud-completo` |
+| **Versión API** | 2.0.0 |
 
 ---
 
-## Descripción
+## Descripción de la actividad realizada
 
-`device_systems` expone un conjunto de endpoints REST que permiten consultar, filtrar y registrar usuarios del sistema. Aplica validaciones automáticas con Pydantic, modelos de respuesta limpios y cabeceras HTTP personalizadas en cada respuesta.
+En esta evidencia se documenta la **evolución** del proyecto `device_systems` respecto a la actividad anterior (EV07). Se partió de una API con **GET** y **POST** y se transformó en una solución más completa con:
+
+- **CRUD completo** del recurso `/users` (GET, POST, PUT, PATCH, DELETE).
+- **Arquitectura en capas**: routes, schemas, services, dependencies y data.
+- **Códigos HTTP** según cada operación (200, 201, 204, 400, 404, 422).
+- **Manejo de errores** con `HTTPException` y mensajes claros en español.
+- **Dependency Injection** con `Depends()` para reutilizar lógica (usuario por ID, configuración, API key).
+- **Documentación automática** mejorada en Swagger UI y ReDoc.
 
 ---
 
-## Instalación de dependencias
+## Tecnologías utilizadas
 
-Abre **PowerShell** o **Terminal** en la carpeta del proyecto (`device_systems`).
+| Tecnología | Uso |
+|------------|-----|
+| Python 3.10+ | Lenguaje base |
+| FastAPI | Framework web y OpenAPI |
+| Uvicorn | Servidor ASGI |
+| Pydantic v2 | Validación y serialización |
+| Git / GitHub | Control de versiones |
 
-### Windows — Git Bash (terminal de Cursor)
+---
 
-```bash
-cd ~/OneDrive/Documentos/Samuel/device_systems
+## Instalación y ejecución
 
-# Instalar dependencias (solo la primera vez)
-py -m pip install -r requirements.txt
-
-# Iniciar el servidor (deja esta terminal abierta)
-py -m uvicorn app.main:app --reload
-```
-
-> En Git Bash **no** uses `.\venv\Scripts\activate` (es sintaxis de PowerShell). Si quieres el venv: `source venv/Scripts/activate`
-
-### Windows — PowerShell
+### Instalar dependencias
 
 ```powershell
-cd "c:\Users\alexc\OneDrive\Documentos\Samuel\device_systems"
+cd "c:\Users\Sena\Documents\Adso3144585\Navia\DEVICE_SYSTEMS"
 py -m pip install -r requirements.txt
-py -m uvicorn app.main:app --reload
 ```
 
-> Si `uvicorn` no está en el PATH, siempre funciona: `py -m uvicorn app.main:app --reload`
-
-### Linux / macOS
-
-```bash
-cd device_systems
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-```
-
-**Dependencias (`requirements.txt`):** FastAPI, Uvicorn y Pydantic con validación de email.
-
----
-
-## Ejecución del servidor
-
-En la terminal del proyecto (Git Bash o PowerShell):
+### Ejecutar el servidor
 
 ```bash
 py -m uvicorn app.main:app --reload
 ```
 
-Deberías ver algo como:
+| Recurso | URL |
+|---------|-----|
+| API base | http://127.0.0.1:8000 |
+| **Swagger UI** | http://127.0.0.1:8000/docs |
+| **ReDoc** | http://127.0.0.1:8000/redoc |
 
-```
-INFO:     Uvicorn running on http://127.0.0.1:8000
-INFO:     Application startup complete.
-```
-
-**No cierres esa terminal** mientras pruebas la API o tomas capturas.
-
-| Recurso        | URL                          |
-|----------------|------------------------------|
-| API base       | http://127.0.0.1:8000        |
-| Swagger UI     | http://127.0.0.1:8000/docs   |
-| ReDoc          | http://127.0.0.1:8000/redoc  |
-
-Para detener el servidor: `Ctrl + C` en la terminal.
+> Si el puerto 8000 está ocupado en Git Bash: `cmd //c "taskkill /PID NUMERO /F"` o usa `--port 8001`.
 
 ---
 
-## Estructura del proyecto
+## Estructura del proyecto (EV08)
 
 ```
 device_systems/
 ├── app/
-│   ├── main.py              # Punto de entrada de la aplicación
-│   ├── schemas/
-│   │   └── user_schema.py   # Modelos Pydantic (entrada, DB, respuesta)
-│   └── routes/
-│       └── user_routes.py   # Endpoints del recurso /users
-├── imagenes/                # Evidencias de la actividad (capturas)
+│   ├── main.py                      # FastAPI + metadatos OpenAPI v2.0.0
+│   ├── routes/user_routes.py        # Endpoints HTTP
+│   ├── schemas/user_schema.py       # UserCreate, UserUpdate, UserPatch, UserResponse
+│   ├── services/user_service.py     # Lógica de negocio
+│   ├── dependencies/user_dependencies.py  # Depends()
+│   └── data/users_db.py             # Base de datos en memoria
+├── imagenes/                        # Evidencias (capturas)
 ├── requirements.txt
 └── README.md
 ```
+
+| Capa | Archivo | Responsabilidad |
+|------|---------|-----------------|
+| Routes | `user_routes.py` | Definir endpoints, tags, summary, códigos de respuesta |
+| Schemas | `user_schema.py` | Validar entrada/salida con Pydantic |
+| Services | `user_service.py` | CRUD, filtros, lanzar `HTTPException` |
+| Dependencies | `user_dependencies.py` | `get_user_or_404`, `get_api_config`, `verify_api_key` |
+| Data | `users_db.py` | Lista en memoria y operaciones sobre usuarios |
 
 ---
 
 ## Tabla de endpoints
 
-| Método | Ruta               | Descripción                                   | Código éxito |
-|--------|--------------------|-----------------------------------------------|--------------|
-| GET    | `/`                | Health check                                  | 200          |
-| GET    | `/users`           | Listar todos los usuarios                     | 200          |
-| GET    | `/users?role=admin`| Filtrar usuarios por rol (Query Parameter)    | 200          |
-| GET    | `/users?is_active=true` | Filtrar por estado activo/inactivo       | 200          |
-| GET    | `/users/{user_id}` | Obtener usuario por ID (Path Parameter)       | 200          |
-| POST   | `/users`           | Crear nuevo usuario                           | 201          |
+| Método | Ruta | Descripción | Código éxito |
+|--------|------|-------------|--------------|
+| GET | `/` | Health check | 200 |
+| GET | `/users` | Listar usuarios (filtros `role`, `is_active`) | 200 |
+| GET | `/users/{user_id}` | Consultar por ID | 200 |
+| POST | `/users` | Crear usuario | 201 |
+| PUT | `/users/{user_id}` | Actualización **completa** | 200 |
+| PATCH | `/users/{user_id}` | Actualización **parcial** | 200 |
+| DELETE | `/users/{user_id}` | Eliminar usuario | 204 |
 
 ---
 
-## Cabeceras HTTP personalizadas
+## Códigos de estado HTTP implementados
 
-Todas las respuestas incluyen:
-
-```
-X-App-Name: device_systems
-X-API-Version: 1.0
-```
+| Situación | Código |
+|-----------|--------|
+| Lectura / actualización exitosa | 200 OK |
+| Usuario creado | 201 Created |
+| Usuario eliminado | 204 No Content |
+| Usuario no encontrado | 404 Not Found |
+| Correo duplicado, PATCH vacío, rol inválido en filtro | 400 Bad Request |
+| Validación Pydantic | 422 Unprocessable Entity |
+| API key incorrecta (cabecera opcional) | 401 Unauthorized |
 
 ---
 
-## Modelo de usuario
+## Dependency Injection (`Depends()`)
 
-### Entrada (`UserCreate`) — body del POST
+Archivo: `app/dependencies/user_dependencies.py`
 
-```json
-{
-  "name": "Ana Torres",
-  "email": "ana.torres@devicesystems.com",
-  "role": "admin",
-  "is_active": true
-}
+| Dependencia | Uso |
+|-------------|-----|
+| `get_api_config()` | Metadatos (`app_name`, `api_version`) → cabeceras `X-App-Name`, `X-API-Version` |
+| `get_user_or_404()` | Busca usuario por `user_id`; si no existe → 404 |
+| `verify_api_key()` | Lee cabecera `X-API-Key` (opcional; valor válido: `device-systems-key`) |
+| `validate_role()` | Valida roles `admin`, `support`, `user` |
+| `check_email_not_duplicate()` | Evita correos repetidos |
+
+En las rutas se usan alias tipados:
+
+```python
+UserDep = Annotated[UserInDB, Depends(get_user_or_404)]
+ApiConfigDep = Annotated[dict, Depends(get_api_config)]
+ApiKeyDep = Annotated[str, Depends(verify_api_key)]
 ```
 
-**Validaciones:**
-- `name`: obligatorio, mínimo 3 caracteres.
-- `email`: formato válido (usa `EmailStr` de Pydantic).
-- `role`: solo acepta `admin`, `support` o `user`.
-- `is_active`: booleano, por defecto `true`.
+**Ventaja:** la validación “usuario existe” no se repite en GET, PUT, PATCH y DELETE; FastAPI la ejecuta antes del endpoint.
 
-### Respuesta (`UserResponse`)
+---
 
-```json
-{
-  "id": 5,
-  "name": "Ana Torres",
-  "email": "ana.torres@devicesystems.com",
-  "role": "admin",
-  "is_active": true
-}
-```
+## Manejo de errores (`HTTPException`)
+
+| Escenario | `detail` (ejemplo) | Código |
+|-----------|-------------------|--------|
+| Usuario no encontrado | `Usuario no encontrado` | 404 |
+| Correo duplicado | `El correo electrónico '...' ya está registrado` | 400 |
+| PATCH sin campos | `Debe enviar al menos un campo para actualizar` | 400 |
+| Rol inválido en filtro | `Rol no permitido: '...'` | 400 |
+| Datos inválidos | Detalle automático de Pydantic | 422 |
+
+---
+
+## Evolución EV07 → EV08
+
+| EV07 | EV08 |
+|------|------|
+| Solo GET y POST | CRUD completo |
+| Lógica en `user_routes.py` | Capas separadas |
+| Versión 1.0.0 | Versión **2.0.0** |
+| Sin `Depends()` reutilizable | `UserDep`, `ApiConfigDep`, `ApiKeyDep` |
+
+---
+
+## Evidencias de aprendizaje
+
+Todas las capturas están en la carpeta **`imagenes/`**.
+
+### Actividad anterior (EV07) — referencia
+
+| Archivo | Contenido |
+|---------|-----------|
+| `01-swagger-ui.png` | Swagger EV07 |
+| `02-get-users-endpoint.png` | GET /users |
+| `03-post-users-endpoint.png` | POST /users |
+| `04-get-user-by-id.png` | GET por ID |
+| `05-health-check.png` | Health check |
+| `06-schemas-pydantic.png` | Schemas Pydantic |
+| `07-codigo-user-routes.png` | Código routes EV07 |
+| `08-codigo-user-schema.png` | Código schemas EV07 |
+| `09-codigo-main.png` | Código main EV07 |
+
+---
+
+### EV08 — Swagger UI
+
+Vista general de la API con versión 2.0.0, actividad EV08 y todos los endpoints (GET, POST, PUT, PATCH, DELETE):
+
+![Swagger UI - Vista general EV08](imagenes/10-swagger-ev08-general.png)
+
+Listado de endpoints del recurso **Users** y **Root**:
+
+![Swagger UI - Endpoints Users](imagenes/11-swagger-endpoints-users.png)
+
+---
+
+### EV08 — ReDoc (documentación OpenAPI)
+
+Vista general de ReDoc con todos los endpoints documentados:
+
+![ReDoc - Vista general](imagenes/12-redoc-vista-general.png)
+
+#### GET — Listar y consultar
+
+![ReDoc - GET listar usuarios](imagenes/28-redoc-get-listar-usuarios.png)
+
+![ReDoc - GET consultar por ID](imagenes/16-redoc-get-consultar-por-id.png)
+
+![ReDoc - GET response 200](imagenes/17-redoc-get-response-200.png)
+
+#### POST — Crear usuario
+
+![ReDoc - POST crear usuario](imagenes/13-redoc-post-crear-usuario.png)
+
+![ReDoc - POST request samples](imagenes/14-redoc-post-request-samples.png)
+
+![ReDoc - POST response 201](imagenes/15-redoc-post-response-201.png)
+
+#### PUT — Actualización completa
+
+![ReDoc - PUT actualizar completo](imagenes/18-redoc-put-actualizar-completo.png)
+
+![ReDoc - PUT request samples](imagenes/19-redoc-put-request-samples.png)
+
+![ReDoc - PUT response 200](imagenes/20-redoc-put-response-200.png)
+
+#### PATCH — Actualización parcial
+
+![ReDoc - PATCH actualizar parcial](imagenes/21-redoc-patch-actualizar-parcial.png)
+
+![ReDoc - PATCH request samples](imagenes/22-redoc-patch-request-samples.png)
+
+![ReDoc - PATCH response 200](imagenes/23-redoc-patch-response-200.png)
+
+#### DELETE — Eliminar usuario
+
+![ReDoc - DELETE eliminar usuario](imagenes/24-redoc-delete-eliminar-usuario.png)
+
+Respuesta documentada (validación de parámetros — código 422):
+
+![ReDoc - DELETE response 422](imagenes/25-redoc-delete-response-422.png)
+
+#### Root — Health check
+
+![ReDoc - Root health check](imagenes/26-redoc-root-health-check.png)
+
+![ReDoc - Root response](imagenes/27-redoc-root-response.png)
+
+---
+
+### Pruebas funcionales recomendadas (Swagger — Try it out)
+
+Para completar evidencia de **errores controlados**, ejecuta en http://127.0.0.1:8000/docs y guarda capturas adicionales si el instructor lo pide:
+
+| Prueba | Resultado esperado |
+|--------|-------------------|
+| GET `/users/999` | 404 — Usuario no encontrado |
+| POST con email `carlos@devicesystems.com` | 400 — Correo duplicado |
+| POST con `"name": "Al"` | 422 — Validación |
+| PATCH `/users/2` con `{}` | 400 — Sin campos |
+| DELETE `/users/999` | 404 — Usuario no encontrado |
 
 ---
 
 ## Ejemplos de peticiones
 
-### GET /users — Listar todos los usuarios
+### POST /users
 
-**Request:**
-```
-GET http://127.0.0.1:8000/users
-```
-
-**Response 200:**
 ```json
-[
-  { "id": 1, "name": "Carlos Mendoza", "email": "carlos@devicesystems.com", "role": "admin",   "is_active": true  },
-  { "id": 2, "name": "Laura Gómez",    "email": "laura@devicesystems.com",  "role": "support", "is_active": true  },
-  { "id": 3, "name": "Pedro Ruiz",     "email": "pedro@devicesystems.com",  "role": "user",    "is_active": false },
-  { "id": 4, "name": "Diana López",    "email": "diana@devicesystems.com",  "role": "user",    "is_active": true  }
-]
-```
-
----
-
-### GET /users?role=admin — Filtrar por rol
-
-**Request:**
-```
-GET http://127.0.0.1:8000/users?role=admin
-```
-
-**Response 200:**
-```json
-[
-  { "id": 1, "name": "Carlos Mendoza", "email": "carlos@devicesystems.com", "role": "admin", "is_active": true }
-]
-```
-
----
-
-### GET /users?is_active=false — Filtrar usuarios inactivos
-
-**Request:**
-```
-GET http://127.0.0.1:8000/users?is_active=false
-```
-
-**Response 200:**
-```json
-[
-  { "id": 3, "name": "Pedro Ruiz", "email": "pedro@devicesystems.com", "role": "user", "is_active": false }
-]
-```
-
----
-
-### GET /users/{user_id} — Obtener usuario por ID
-
-**Request:**
-```
-GET http://127.0.0.1:8000/users/2
-```
-
-**Response 200:**
-```json
-{ "id": 2, "name": "Laura Gómez", "email": "laura@devicesystems.com", "role": "support", "is_active": true }
-```
-
-**Usuario no encontrado — Response 404:**
-```json
-{ "detail": "User with id=999 not found" }
-```
-
----
-
-### POST /users — Crear usuario
-
-**Request:**
-```
-POST http://127.0.0.1:8000/users
-Content-Type: application/json
-
 {
   "name": "María Fernanda",
   "email": "maria@devicesystems.com",
@@ -239,127 +275,38 @@ Content-Type: application/json
 }
 ```
 
-**Response 201:**
-```json
-{ "id": 5, "name": "María Fernanda", "email": "maria@devicesystems.com", "role": "support", "is_active": true }
-```
+### PUT /users/2 (todos los campos obligatorios)
 
----
-
-### Errores de validación
-
-**Email duplicado — Response 409:**
-```json
-{ "detail": "A user with email 'carlos@devicesystems.com' already exists" }
-```
-
-**Nombre muy corto — Response 422:**
 ```json
 {
-  "detail": [
-    {
-      "type": "value_error",
-      "loc": ["body", "name"],
-      "msg": "Value error, name must have at least 3 characters",
-      "input": "Al"
-    }
-  ]
+  "name": "Laura Gómez Actualizada",
+  "email": "laura@devicesystems.com",
+  "role": "admin",
+  "is_active": true
 }
 ```
 
-**Rol inválido — Response 422:**
+### PATCH /users/2 (solo un campo)
+
 ```json
-{
-  "detail": [
-    {
-      "type": "enum",
-      "loc": ["body", "role"],
-      "msg": "Input should be 'admin', 'support' or 'user'"
-    }
-  ]
-}
+{ "role": "support" }
 ```
 
 ---
 
-## Evidencias de aprendizaje
+## Reflexión final
 
-Todas las capturas están en la carpeta **`imagenes/`** del repositorio.
+La evolución de `device_systems` permitió comprender cómo una API REST crece desde operaciones básicas hacia una solución **profesional**: capas separadas, códigos HTTP explícitos, errores controlados y documentación automática.
 
-### Swagger UI — Documentación automática
-
-Vista general de la API en `http://127.0.0.1:8000/docs` con los endpoints **Users** y **Root**.
-
-![Swagger UI - device_systems API](imagenes/01-swagger-ui.png)
-
-### GET /users — Listar usuarios y query parameters
-
-Endpoint para listar usuarios. Permite filtrar por **`role`** (admin | support | user) y por **`is_active`** (booleano).
-
-![GET /users - Query parameters](imagenes/02-get-users-endpoint.png)
-
-### POST /users — Crear usuario
-
-Endpoint para registrar usuarios. Valida el body con Pydantic y exige email único.
-
-![POST /users - Create user](imagenes/03-post-users-endpoint.png)
-
-### GET /users/{user_id} — Path parameter
-
-Consulta un usuario por su ID usando **path parameter** `user_id`.
-
-![GET /users/{user_id} - Path parameter](imagenes/04-get-user-by-id.png)
-
-### GET / — Health check
-
-Endpoint raíz que confirma que la API está en ejecución.
-
-![GET / - Health check](imagenes/05-health-check.png)
-
-### Schemas Pydantic — Modelos de datos
-
-Modelos `UserCreate`, `UserInDB`, `UserResponse` y `RoleEnum` generados automáticamente en Swagger.
-
-![Schemas Pydantic](imagenes/06-schemas-pydantic.png)
-
-### Código fuente del proyecto
-
-**`app/routes/user_routes.py`** — Endpoints GET/POST, filtros, cabeceras HTTP y base de datos en memoria.
-
-![Código user_routes.py](imagenes/07-codigo-user-routes.png)
-
-**`app/schemas/user_schema.py`** — Validaciones Pydantic v2 (`EmailStr`, `RoleEnum`, validador de `name`).
-
-![Código user_schema.py](imagenes/08-codigo-user-schema.png)
-
-**`app/main.py`** — Configuración de FastAPI e inclusión del router de usuarios.
-
-![Código main.py](imagenes/09-codigo-main.png)
-
-### Resumen de evidencias
-
-| Archivo | Evidencia |
-|---------|-----------|
-| `01-swagger-ui.png` | Documentación Swagger UI |
-| `02-get-users-endpoint.png` | GET /users + query parameters |
-| `03-post-users-endpoint.png` | POST /users + validación body |
-| `04-get-user-by-id.png` | GET /users/{user_id} + path parameter |
-| `05-health-check.png` | API en ejecución |
-| `06-schemas-pydantic.png` | Modelos Pydantic v2 |
-| `07-codigo-user-routes.png` | Implementación de endpoints |
-| `08-codigo-user-schema.png` | Validaciones de datos |
-| `09-codigo-main.png` | Configuración del proyecto |
+- **PUT** reemplaza por completo el recurso; **PATCH** modifica solo lo enviado.
+- **DELETE** con **204** indica éxito sin cuerpo de respuesta.
+- **Swagger/ReDoc** facilitan probar y entregar evidencias sin Postman.
+- **`Depends()`** centraliza validaciones (por ejemplo, que el usuario exista) y evita código duplicado en cada ruta.
 
 ---
 
-## Reflexión sobre FastAPI
+## Rama de trabajo
 
-FastAPI demostró ser un framework muy productivo para construir APIs REST. Algunos aprendizajes clave:
-
-- **Pydantic v2** simplifica enormemente la validación de datos: al declarar el modelo, las validaciones se ejecutan automáticamente sin escribir código extra.
-- **Swagger UI integrado** permite probar la API directamente en el navegador, lo que acelera el desarrollo y la detección de errores.
-- **Los decoradores de rutas** (`@router.get`, `@router.post`) junto con los **type hints** de Python hacen que el código sea muy legible y expresivo.
-- **`response_model`** es una herramienta poderosa para controlar qué datos se exponen al cliente, separando la representación interna del dato de la respuesta pública.
-- El uso de **Path Parameters** y **Query Parameters** con tipos Python permite filtrar y consultar recursos de manera clara y segura.
-
-FastAPI combina velocidad de desarrollo, rendimiento y documentación automática, siendo una excelente opción para proyectos backend modernos en Python.
+```text
+feature/GA1-EV08-crud-completo
+```

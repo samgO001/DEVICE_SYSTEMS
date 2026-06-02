@@ -1,94 +1,129 @@
-from fastapi import APIRouter, HTTPException, Query, Response, status
 from typing import Optional
 
-from app.schemas.user_schema import UserCreate, UserInDB, UserResponse
+from fastapi import APIRouter, Depends, Query, Response, status
+
+from app.dependencies.user_dependencies import ApiConfigDep, ApiKeyDep, UserDep
+from app.schemas.user_schema import UserCreate, UserPatch, UserResponse, UserUpdate
+from app.services import user_service
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
-# ── In-memory "database" ───────────────────────────────────────────────────────
-_users: list[UserInDB] = [
-    UserInDB(id=1, name="Carlos Mendoza", email="carlos@devicesystems.com", role="admin",    is_active=True),
-    UserInDB(id=2, name="Laura Gómez",    email="laura@devicesystems.com",  role="support",  is_active=True),
-    UserInDB(id=3, name="Pedro Ruiz",     email="pedro@devicesystems.com",  role="user",     is_active=False),
-    UserInDB(id=4, name="Diana López",    email="diana@devicesystems.com",  role="user",     is_active=True),
-]
-_next_id = 5
+
+def _add_headers(response: Response, api_config: ApiConfigDep) -> None:
+    response.headers["X-App-Name"] = api_config["app_name"]
+    response.headers["X-API-Version"] = api_config["api_version"]
 
 
-def _add_headers(response: Response) -> None:
-    """Attach custom app headers to every response."""
-    response.headers["X-App-Name"] = "device_systems"
-    response.headers["X-API-Version"] = "1.0"
-
-
-# ── GET /users ─────────────────────────────────────────────────────────────────
 @router.get(
     "",
     response_model=list[UserResponse],
-    summary="List users",
-    description="Returns all users. Optionally filter by **role** and/or **is_active**.",
+    summary="Listar usuarios",
+    description="Devuelve todos los usuarios. Permite filtrar por **role** y/o **is_active**.",
+    response_description="Lista de usuarios registrados en el sistema.",
 )
 def list_users(
     response: Response,
-    role: Optional[str] = Query(None, description="Filter by role: admin | support | user"),
-    is_active: Optional[bool] = Query(None, description="Filter by active status"),
+    api_config: ApiConfigDep,
+    _api_key: ApiKeyDep,
+    role: Optional[str] = Query(None, description="Filtrar por rol: admin | support | user"),
+    is_active: Optional[bool] = Query(None, description="Filtrar por estado activo/inactivo"),
 ):
-    _add_headers(response)
-    result = _users
-
-    if role is not None:
-        allowed = {"admin", "support", "user"}
-        if role not in allowed:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid role '{role}'. Allowed values: {sorted(allowed)}",
-            )
-        result = [u for u in result if u.role == role]
-
-    if is_active is not None:
-        result = [u for u in result if u.is_active == is_active]
-
-    return result
+    _add_headers(response, api_config)
+    return user_service.list_users(role=role, is_active=is_active)
 
 
-# ── GET /users/{user_id} ───────────────────────────────────────────────────────
 @router.get(
     "/{user_id}",
     response_model=UserResponse,
-    summary="Get user by ID",
-    description="Returns a single user identified by **user_id** (path parameter).",
+    summary="Consultar usuario por ID",
+    description="Devuelve un usuario existente identificado por su **user_id**.",
+    response_description="Datos del usuario solicitado.",
 )
-def get_user(user_id: int, response: Response):
-    _add_headers(response)
-    user = next((u for u in _users if u.id == user_id), None)
-    if user is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"User with id={user_id} not found",
-        )
+def get_user(
+    user: UserDep,
+    response: Response,
+    api_config: ApiConfigDep,
+    _api_key: ApiKeyDep,
+):
+    _add_headers(response, api_config)
     return user
 
 
-# ── POST /users ────────────────────────────────────────────────────────────────
 @router.post(
     "",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Create user",
-    description="Registers a new user. Email must be unique.",
+    summary="Crear usuario",
+    description="Registra un nuevo usuario. El correo debe ser único y el rol debe ser válido.",
+    response_description="Usuario creado correctamente.",
 )
-def create_user(payload: UserCreate, response: Response):
-    global _next_id
-    _add_headers(response)
+def create_user(
+    payload: UserCreate,
+    response: Response,
+    api_config: ApiConfigDep,
+    _api_key: ApiKeyDep,
+):
+    _add_headers(response, api_config)
+    return user_service.create_user(payload)
 
-    # Duplicate email check
-    if any(u.email == payload.email for u in _users):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail=f"A user with email '{payload.email}' already exists",
-        )
 
-    new_user = UserInDB(id=_next_id, **payload.model_dump())
-    _users.append(new_user)
-    _next_id += 1
-    return new_user
+@router.put(
+    "/{user_id}",
+    response_model=UserResponse,
+    summary="Actualizar usuario (completo)",
+    description=(
+        "Reemplaza por completo la información de un usuario existente. "
+        "Todos los campos (**name**, **email**, **role**, **is_active**) son obligatorios."
+    ),
+    response_description="Usuario actualizado con todos sus campos.",
+)
+def update_user(
+    user_id: int,
+    payload: UserUpdate,
+    response: Response,
+    api_config: ApiConfigDep,
+    _api_key: ApiKeyDep,
+    _existing: UserDep,
+):
+    _add_headers(response, api_config)
+    return user_service.replace_user(user_id, payload)
+
+
+@router.patch(
+    "/{user_id}",
+    response_model=UserResponse,
+    summary="Actualizar usuario (parcial)",
+    description=(
+        "Modifica solo los campos enviados en el body. "
+        "Si no se envía ningún campo, la API responde con **400 Bad Request**."
+    ),
+    response_description="Usuario actualizado parcialmente.",
+)
+def partial_update_user(
+    user_id: int,
+    payload: UserPatch,
+    response: Response,
+    api_config: ApiConfigDep,
+    _api_key: ApiKeyDep,
+    _existing: UserDep,
+):
+    _add_headers(response, api_config)
+    return user_service.patch_user(user_id, payload)
+
+
+@router.delete(
+    "/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Eliminar usuario",
+    description="Elimina un usuario existente del sistema. No retorna cuerpo en la respuesta.",
+    response_description="Usuario eliminado correctamente (sin contenido).",
+)
+def delete_user(
+    user_id: int,
+    response: Response,
+    api_config: ApiConfigDep,
+    _api_key: ApiKeyDep,
+    _existing: UserDep,
+):
+    _add_headers(response, api_config)
+    user_service.delete_user(user_id)

@@ -1,6 +1,7 @@
-from pydantic import BaseModel, EmailStr, field_validator
-from typing import Optional
 from enum import Enum
+from typing import Optional
+
+from pydantic import BaseModel, EmailStr, field_validator
 
 
 class RoleEnum(str, Enum):
@@ -9,7 +10,6 @@ class RoleEnum(str, Enum):
     user = "user"
 
 
-# ── Input model (POST body) ────────────────────────────────────────────────────
 class UserCreate(BaseModel):
     name: str
     email: EmailStr
@@ -20,7 +20,7 @@ class UserCreate(BaseModel):
     @classmethod
     def name_min_length(cls, v: str) -> str:
         if len(v.strip()) < 3:
-            raise ValueError("name must have at least 3 characters")
+            raise ValueError("El nombre debe tener al menos 3 caracteres")
         return v.strip()
 
     model_config = {
@@ -35,12 +35,61 @@ class UserCreate(BaseModel):
     }
 
 
-# ── Full internal model (includes id) ─────────────────────────────────────────
+class UserUpdate(BaseModel):
+    """Actualización completa (PUT): todos los campos son obligatorios."""
+
+    name: str
+    email: EmailStr
+    role: RoleEnum
+    is_active: bool
+
+    @field_validator("name")
+    @classmethod
+    def name_min_length(cls, v: str) -> str:
+        if len(v.strip()) < 3:
+            raise ValueError("El nombre debe tener al menos 3 caracteres")
+        return v.strip()
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "name": "Ana Torres Actualizada",
+                "email": "ana.torres@devicesystems.com",
+                "role": "support",
+                "is_active": False,
+            }
+        }
+    }
+
+
+class UserPatch(BaseModel):
+    """Actualización parcial (PATCH): todos los campos son opcionales."""
+
+    name: Optional[str] = None
+    email: Optional[EmailStr] = None
+    role: Optional[RoleEnum] = None
+    is_active: Optional[bool] = None
+
+    @field_validator("name")
+    @classmethod
+    def name_min_length(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None and len(v.strip()) < 3:
+            raise ValueError("El nombre debe tener al menos 3 caracteres")
+        return v.strip() if v is not None else v
+
+    model_config = {
+        "json_schema_extra": {
+            "example": {
+                "role": "support",
+            }
+        }
+    }
+
+
 class UserInDB(UserCreate):
     id: int
 
 
-# ── Response model (what the API returns) ─────────────────────────────────────
 class UserResponse(BaseModel):
     id: int
     name: str
