@@ -1,3 +1,4 @@
+from datetime import datetime
 from enum import Enum
 from typing import Optional
 
@@ -8,6 +9,9 @@ class RoleEnum(str, Enum):
     admin = "admin"
     support = "support"
     user = "user"
+
+
+ALLOWED_ROLES = frozenset({"admin", "support", "user"})
 
 
 class UserCreate(BaseModel):
@@ -50,17 +54,6 @@ class UserUpdate(BaseModel):
             raise ValueError("El nombre debe tener al menos 3 caracteres")
         return v.strip()
 
-    model_config = {
-        "json_schema_extra": {
-            "example": {
-                "name": "Ana Torres Actualizada",
-                "email": "ana.torres@devicesystems.com",
-                "role": "support",
-                "is_active": False,
-            }
-        }
-    }
-
 
 class UserPatch(BaseModel):
     """Actualización parcial (PATCH): todos los campos son opcionales."""
@@ -77,18 +70,6 @@ class UserPatch(BaseModel):
             raise ValueError("El nombre debe tener al menos 3 caracteres")
         return v.strip() if v is not None else v
 
-    model_config = {
-        "json_schema_extra": {
-            "example": {
-                "role": "support",
-            }
-        }
-    }
-
-
-class UserInDB(UserCreate):
-    id: int
-
 
 class UserResponse(BaseModel):
     id: int
@@ -96,5 +77,6 @@ class UserResponse(BaseModel):
     email: EmailStr
     role: RoleEnum
     is_active: bool
+    created_at: datetime
 
     model_config = {"from_attributes": True}

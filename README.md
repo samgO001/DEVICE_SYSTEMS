@@ -1,26 +1,44 @@
 # device_systems API
 
-API REST para la gestión de usuarios del sistema **device_systems**, construida con **FastAPI** y **Pydantic v2**.
+API REST para la gestión de usuarios del sistema **device_systems**, construida con **FastAPI**, **Pydantic v2** y **SQLAlchemy**.
 
 | Campo | Valor |
 |-------|-------|
-| **Actividad** | GA1-220501096-01-AA1-EV08 – FastAPI Intermedio |
-| **Tema** | CRUD completo, manejo de errores, Swagger/OpenAPI y Dependency Injection |
-| **Rama** | `feature/GA1-EV08-crud-completo` |
-| **Versión API** | 2.0.0 |
+| **Actividad** | GA1-220501096-01-AA1-EV09 – FastAPI con SQLAlchemy |
+| **Tema** | Persistencia de datos y CRUD sobre base de datos |
+| **Rama** | `feature/GA1-EV09-sqlalchemy` |
+| **Versión API** | 3.0.0 |
+| **Base de datos** | SQLite (`device_systems.db`) |
 
 ---
 
 ## Descripción de la actividad realizada
 
-En esta evidencia se documenta la **evolución** del proyecto `device_systems` respecto a la actividad anterior (EV07). Se partió de una API con **GET** y **POST** y se transformó en una solución más completa con:
+En esta evidencia se documenta la **evolución** de `device_systems` respecto a EV08. Los usuarios ya **no se almacenan en memoria**; ahora persisten en una base de datos relacional con **SQLAlchemy**.
 
-- **CRUD completo** del recurso `/users` (GET, POST, PUT, PATCH, DELETE).
-- **Arquitectura en capas**: routes, schemas, services, dependencies y data.
-- **Códigos HTTP** según cada operación (200, 201, 204, 400, 404, 422).
-- **Manejo de errores** con `HTTPException` y mensajes claros en español.
-- **Dependency Injection** con `Depends()` para reutilizar lógica (usuario por ID, configuración, API key).
-- **Documentación automática** mejorada en Swagger UI y ReDoc.
+Cambios principales:
+
+- Conexión a SQLite mediante `engine`, `SessionLocal` y `Base`.
+- Modelo ORM `User` con constraints (`nullable`, `unique`, `index`).
+- Schemas Pydantic separados del modelo de base de datos.
+- Dependencia `get_db()` con `Depends()` para inyectar la sesión.
+- CRUD completo sobre la tabla `users`.
+- Filtros por rol/estado y ordenamiento por nombre o `created_at`.
+- Manejo de errores y códigos HTTP (200, 201, 204, 400, 404, 422).
+
+---
+
+## Diferencia entre modelo SQLAlchemy y schema Pydantic
+
+| Aspecto | Modelo SQLAlchemy (`User`) | Schema Pydantic (`UserCreate`, `UserResponse`) |
+|---------|---------------------------|-----------------------------------------------|
+| Ubicación | `app/models/user_model.py` | `app/schemas/user_schema.py` |
+| Propósito | Representa la **tabla** en la BD | Valida **entrada/salida** de la API |
+| Uso | Consultas, inserts, updates con ORM | Body del request y JSON de respuesta |
+| Constraints | `unique=True`, `nullable=False` en columnas | Validadores (`EmailStr`, min length, Enum) |
+| Exposición | **No** se envía directamente al cliente | Sí, define qué ve el cliente |
+
+**Flujo:** el cliente envía `UserCreate` → el servicio crea un `User` (ORM) → la BD guarda el registro → la API responde con `UserResponse`.
 
 ---
 
@@ -31,7 +49,9 @@ En esta evidencia se documenta la **evolución** del proyecto `device_systems` r
 | Python 3.10+ | Lenguaje base |
 | FastAPI | Framework web y OpenAPI |
 | Uvicorn | Servidor ASGI |
+| SQLAlchemy 2.x | ORM y persistencia |
 | Pydantic v2 | Validación y serialización |
+| SQLite | Base de datos relacional local |
 | Git / GitHub | Control de versiones |
 
 ---
@@ -51,39 +71,55 @@ py -m pip install -r requirements.txt
 py -m uvicorn app.main:app --reload
 ```
 
+Al iniciar, la API crea automáticamente la tabla `users` y carga datos iniciales si la BD está vacía.
+
 | Recurso | URL |
 |---------|-----|
 | API base | http://127.0.0.1:8000 |
-| **Swagger UI** | http://127.0.0.1:8000/docs |
-| **ReDoc** | http://127.0.0.1:8000/redoc |
+| Swagger UI | http://127.0.0.1:8000/docs |
+| ReDoc | http://127.0.0.1:8000/redoc |
 
-> Si el puerto 8000 está ocupado en Git Bash: `cmd //c "taskkill /PID NUMERO /F"` o usa `--port 8001`.
+**Archivo de BD generado:** `device_systems.db` (en la raíz del proyecto).
 
 ---
 
-## Estructura del proyecto (EV08)
+## Estructura del proyecto (EV09)
 
 ```
 device_systems/
 ├── app/
-│   ├── main.py                      # FastAPI + metadatos OpenAPI v2.0.0
-│   ├── routes/user_routes.py        # Endpoints HTTP
-│   ├── schemas/user_schema.py       # UserCreate, UserUpdate, UserPatch, UserResponse
-│   ├── services/user_service.py     # Lógica de negocio
-│   ├── dependencies/user_dependencies.py  # Depends()
-│   └── data/users_db.py             # Base de datos en memoria
-├── imagenes/                        # Evidencias (capturas)
+│   ├── main.py
+│   ├── database/
+│   │   └── connection.py          # Engine, SessionLocal, Base
+│   ├── models/
+│   │   └── user_model.py          # Modelo SQLAlchemy User
+│   ├── schemas/
+│   │   └── user_schema.py         # Schemas Pydantic
+│   ├── routes/
+│   │   └── user_routes.py
+│   ├── services/
+│   │   └── user_service.py        # CRUD con sesión DB
+│   └── dependencies/
+│       ├── database_dependency.py # get_db()
+│       └── user_dependencies.py
+├── device_systems.db              # SQLite (generado al ejecutar)
+├── imagenes/
 ├── requirements.txt
 └── README.md
 ```
 
-| Capa | Archivo | Responsabilidad |
-|------|---------|-----------------|
-| Routes | `user_routes.py` | Definir endpoints, tags, summary, códigos de respuesta |
-| Schemas | `user_schema.py` | Validar entrada/salida con Pydantic |
-| Services | `user_service.py` | CRUD, filtros, lanzar `HTTPException` |
-| Dependencies | `user_dependencies.py` | `get_user_or_404`, `get_api_config`, `verify_api_key` |
-| Data | `users_db.py` | Lista en memoria y operaciones sobre usuarios |
+---
+
+## Modelo SQLAlchemy — tabla `users`
+
+| Campo | Tipo | Restricción |
+|-------|------|-------------|
+| `id` | Integer | Primary Key, index |
+| `name` | String | `nullable=False` |
+| `email` | String | `unique=True`, `nullable=False`, index |
+| `role` | String | `nullable=False` |
+| `is_active` | Boolean | default `True` |
+| `created_at` | DateTime | default `datetime.utcnow` |
 
 ---
 
@@ -92,221 +128,106 @@ device_systems/
 | Método | Ruta | Descripción | Código éxito |
 |--------|------|-------------|--------------|
 | GET | `/` | Health check | 200 |
-| GET | `/users` | Listar usuarios (filtros `role`, `is_active`) | 200 |
+| GET | `/users` | Listar (filtros + orden) | 200 |
 | GET | `/users/{user_id}` | Consultar por ID | 200 |
-| POST | `/users` | Crear usuario | 201 |
-| PUT | `/users/{user_id}` | Actualización **completa** | 200 |
-| PATCH | `/users/{user_id}` | Actualización **parcial** | 200 |
-| DELETE | `/users/{user_id}` | Eliminar usuario | 204 |
+| POST | `/users` | Crear en BD | 201 |
+| PUT | `/users/{user_id}` | Actualización completa | 200 |
+| PATCH | `/users/{user_id}` | Actualización parcial | 200 |
+| DELETE | `/users/{user_id}` | Eliminar de BD | 204 |
+
+### Query parameters (GET /users)
+
+| Parámetro | Tipo | Descripción |
+|-----------|------|-------------|
+| `role` | string | `admin`, `support`, `user` |
+| `is_active` | boolean | `true` o `false` |
+| `sort_by` | string | `name` o `created_at` |
+| `order` | string | `asc` o `desc` |
 
 ---
 
-## Códigos de estado HTTP implementados
+## Códigos de estado HTTP
 
 | Situación | Código |
 |-----------|--------|
-| Lectura / actualización exitosa | 200 OK |
+| Consulta / actualización exitosa | 200 OK |
 | Usuario creado | 201 Created |
 | Usuario eliminado | 204 No Content |
 | Usuario no encontrado | 404 Not Found |
-| Correo duplicado, PATCH vacío, rol inválido en filtro | 400 Bad Request |
+| Email duplicado, PATCH vacío | 400 Bad Request |
 | Validación Pydantic | 422 Unprocessable Entity |
-| API key incorrecta (cabecera opcional) | 401 Unauthorized |
 
 ---
 
-## Dependency Injection (`Depends()`)
+## Dependency Injection
 
-Archivo: `app/dependencies/user_dependencies.py`
-
-| Dependencia | Uso |
-|-------------|-----|
-| `get_api_config()` | Metadatos (`app_name`, `api_version`) → cabeceras `X-App-Name`, `X-API-Version` |
-| `get_user_or_404()` | Busca usuario por `user_id`; si no existe → 404 |
-| `verify_api_key()` | Lee cabecera `X-API-Key` (opcional; valor válido: `device-systems-key`) |
-| `validate_role()` | Valida roles `admin`, `support`, `user` |
-| `check_email_not_duplicate()` | Evita correos repetidos |
-
-En las rutas se usan alias tipados:
+| Dependencia | Archivo | Función |
+|-------------|---------|---------|
+| `get_db()` | `database_dependency.py` | Entrega sesión SQLAlchemy; cierra al finalizar |
+| `get_user_or_404()` | `user_dependencies.py` | Busca usuario en BD o 404 |
+| `get_api_config()` | `user_dependencies.py` | Metadatos de la API |
+| `verify_api_key()` | `user_dependencies.py` | Cabecera opcional `X-API-Key` |
 
 ```python
-UserDep = Annotated[UserInDB, Depends(get_user_or_404)]
-ApiConfigDep = Annotated[dict, Depends(get_api_config)]
-ApiKeyDep = Annotated[str, Depends(verify_api_key)]
+DbSession = Annotated[Session, Depends(get_db)]
+UserDep = Annotated[User, Depends(get_user_or_404)]
 ```
 
-**Ventaja:** la validación “usuario existe” no se repite en GET, PUT, PATCH y DELETE; FastAPI la ejecuta antes del endpoint.
+---
+
+## Pruebas funcionales recomendadas
+
+1. Crear usuario válido (POST) → **201**
+2. Crear con email repetido → **400**
+3. Listar usuarios (GET `/users`) → **200**
+4. Consultar por ID → **200**
+5. Consultar ID inexistente → **404**
+6. Filtrar `?role=admin` y `?is_active=true`
+7. Ordenar `?sort_by=name&order=asc`
+8. PUT actualización completa → **200**
+9. PATCH parcial → **200**
+10. DELETE → **204** y verificar que ya no existe
 
 ---
 
-## Manejo de errores (`HTTPException`)
+## Evolución EV08 → EV09
 
-| Escenario | `detail` (ejemplo) | Código |
-|-----------|-------------------|--------|
-| Usuario no encontrado | `Usuario no encontrado` | 404 |
-| Correo duplicado | `El correo electrónico '...' ya está registrado` | 400 |
-| PATCH sin campos | `Debe enviar al menos un campo para actualizar` | 400 |
-| Rol inválido en filtro | `Rol no permitido: '...'` | 400 |
-| Datos inválidos | Detalle automático de Pydantic | 422 |
-
----
-
-## Evolución EV07 → EV08
-
-| EV07 | EV08 |
+| EV08 | EV09 |
 |------|------|
-| Solo GET y POST | CRUD completo |
-| Lógica en `user_routes.py` | Capas separadas |
-| Versión 1.0.0 | Versión **2.0.0** |
-| Sin `Depends()` reutilizable | `UserDep`, `ApiConfigDep`, `ApiKeyDep` |
+| Datos en memoria (`users_db.py`) | SQLite + SQLAlchemy |
+| Sin modelo ORM | `models/user_model.py` |
+| Sin `created_at` | Campo `created_at` en BD y respuesta |
+| Sin `get_db()` | `database_dependency.py` |
+| Versión 2.0.0 | Versión **3.0.0** |
 
 ---
 
 ## Evidencias de aprendizaje
 
-Todas las capturas están en la carpeta **`imagenes/`**.
+Capturas en la carpeta **`imagenes/`**. Para EV09 se recomienda agregar:
 
-### Actividad anterior (EV07) — referencia
+| Archivo sugerido | Contenido |
+|------------------|-----------|
+| `30-estructura-ev09.png` | Estructura del proyecto en el editor |
+| `31-device-systems-db.png` | Archivo `device_systems.db` generado |
+| `32-swagger-ev09.png` | Swagger UI v3.0.0 |
+| `33-crud-bd.png` | Pruebas CRUD en Swagger |
+| `34-errores-bd.png` | 404, 400, 422 |
 
-| Archivo | Contenido |
-|---------|-----------|
-| `01-swagger-ui.png` | Swagger EV07 |
-| `02-get-users-endpoint.png` | GET /users |
-| `03-post-users-endpoint.png` | POST /users |
-| `04-get-user-by-id.png` | GET por ID |
-| `05-health-check.png` | Health check |
-| `06-schemas-pydantic.png` | Schemas Pydantic |
-| `07-codigo-user-routes.png` | Código routes EV07 |
-| `08-codigo-user-schema.png` | Código schemas EV07 |
-| `09-codigo-main.png` | Código main EV07 |
+### EV08 — referencia anterior
 
----
-
-### EV08 — Swagger UI
-
-Vista general de la API con versión 2.0.0, actividad EV08 y todos los endpoints (GET, POST, PUT, PATCH, DELETE):
-
-![Swagger UI - Vista general EV08](imagenes/10-swagger-ev08-general.png)
-
-Listado de endpoints del recurso **Users** y **Root**:
-
-![Swagger UI - Endpoints Users](imagenes/11-swagger-endpoints-users.png)
-
----
-
-### EV08 — ReDoc (documentación OpenAPI)
-
-Vista general de ReDoc con todos los endpoints documentados:
-
-![ReDoc - Vista general](imagenes/12-redoc-vista-general.png)
-
-#### GET — Listar y consultar
-
-![ReDoc - GET listar usuarios](imagenes/28-redoc-get-listar-usuarios.png)
-
-![ReDoc - GET consultar por ID](imagenes/16-redoc-get-consultar-por-id.png)
-
-![ReDoc - GET response 200](imagenes/17-redoc-get-response-200.png)
-
-#### POST — Crear usuario
-
-![ReDoc - POST crear usuario](imagenes/13-redoc-post-crear-usuario.png)
-
-![ReDoc - POST request samples](imagenes/14-redoc-post-request-samples.png)
-
-![ReDoc - POST response 201](imagenes/15-redoc-post-response-201.png)
-
-#### PUT — Actualización completa
-
-![ReDoc - PUT actualizar completo](imagenes/18-redoc-put-actualizar-completo.png)
-
-![ReDoc - PUT request samples](imagenes/19-redoc-put-request-samples.png)
-
-![ReDoc - PUT response 200](imagenes/20-redoc-put-response-200.png)
-
-#### PATCH — Actualización parcial
-
-![ReDoc - PATCH actualizar parcial](imagenes/21-redoc-patch-actualizar-parcial.png)
-
-![ReDoc - PATCH request samples](imagenes/22-redoc-patch-request-samples.png)
-
-![ReDoc - PATCH response 200](imagenes/23-redoc-patch-response-200.png)
-
-#### DELETE — Eliminar usuario
-
-![ReDoc - DELETE eliminar usuario](imagenes/24-redoc-delete-eliminar-usuario.png)
-
-Respuesta documentada (validación de parámetros — código 422):
-
-![ReDoc - DELETE response 422](imagenes/25-redoc-delete-response-422.png)
-
-#### Root — Health check
-
-![ReDoc - Root health check](imagenes/26-redoc-root-health-check.png)
-
-![ReDoc - Root response](imagenes/27-redoc-root-response.png)
-
----
-
-### Pruebas funcionales recomendadas (Swagger — Try it out)
-
-Para completar evidencia de **errores controlados**, ejecuta en http://127.0.0.1:8000/docs y guarda capturas adicionales si el instructor lo pide:
-
-| Prueba | Resultado esperado |
-|--------|-------------------|
-| GET `/users/999` | 404 — Usuario no encontrado |
-| POST con email `carlos@devicesystems.com` | 400 — Correo duplicado |
-| POST con `"name": "Al"` | 422 — Validación |
-| PATCH `/users/2` con `{}` | 400 — Sin campos |
-| DELETE `/users/999` | 404 — Usuario no encontrado |
-
----
-
-## Ejemplos de peticiones
-
-### POST /users
-
-```json
-{
-  "name": "María Fernanda",
-  "email": "maria@devicesystems.com",
-  "role": "support",
-  "is_active": true
-}
-```
-
-### PUT /users/2 (todos los campos obligatorios)
-
-```json
-{
-  "name": "Laura Gómez Actualizada",
-  "email": "laura@devicesystems.com",
-  "role": "admin",
-  "is_active": true
-}
-```
-
-### PATCH /users/2 (solo un campo)
-
-```json
-{ "role": "support" }
-```
+Ver capturas `01`–`28` en `imagenes/` (documentación de la actividad previa).
 
 ---
 
 ## Reflexión final
 
-La evolución de `device_systems` permitió comprender cómo una API REST crece desde operaciones básicas hacia una solución **profesional**: capas separadas, códigos HTTP explícitos, errores controlados y documentación automática.
-
-- **PUT** reemplaza por completo el recurso; **PATCH** modifica solo lo enviado.
-- **DELETE** con **204** indica éxito sin cuerpo de respuesta.
-- **Swagger/ReDoc** facilitan probar y entregar evidencias sin Postman.
-- **`Depends()`** centraliza validaciones (por ejemplo, que el usuario exista) y evita código duplicado en cada ruta.
+La persistencia con SQLAlchemy permite que los datos **sobrevivan** al reinicio del servidor, algo imposible con listas en memoria. Separar **modelo ORM** y **schema Pydantic** mantiene la API segura y clara: la BD define la estructura real y Pydantic controla lo que entra y sale por HTTP. Los **constraints** en el modelo (`unique` en email) complementan las validaciones de Pydantic y evitan datos inconsistentes en la base de datos.
 
 ---
 
 ## Rama de trabajo
 
 ```text
-feature/GA1-EV08-crud-completo
+feature/GA1-EV09-sqlalchemy
 ```

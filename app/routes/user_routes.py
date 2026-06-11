@@ -1,7 +1,8 @@
-from typing import Optional
+from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Query, Response, status
 
+from app.dependencies.database_dependency import DbSession
 from app.dependencies.user_dependencies import ApiConfigDep, ApiKeyDep, UserDep
 from app.schemas.user_schema import UserCreate, UserPatch, UserResponse, UserUpdate
 from app.services import user_service
@@ -18,25 +19,35 @@ def _add_headers(response: Response, api_config: ApiConfigDep) -> None:
     "",
     response_model=list[UserResponse],
     summary="Listar usuarios",
-    description="Devuelve todos los usuarios. Permite filtrar por **role** y/o **is_active**.",
-    response_description="Lista de usuarios registrados en el sistema.",
+    description=(
+        "Devuelve usuarios desde la base de datos. "
+        "Permite filtrar por **role** y **is_active**, y ordenar por **name** o **created_at**."
+    ),
+    response_description="Lista de usuarios persistidos en SQLite.",
 )
 def list_users(
     response: Response,
     api_config: ApiConfigDep,
+    db: DbSession,
     _api_key: ApiKeyDep,
     role: Optional[str] = Query(None, description="Filtrar por rol: admin | support | user"),
     is_active: Optional[bool] = Query(None, description="Filtrar por estado activo/inactivo"),
+    sort_by: Optional[Literal["name", "created_at"]] = Query(
+        None, description="Ordenar por nombre o fecha de creación"
+    ),
+    order: Literal["asc", "desc"] = Query("asc", description="Dirección del ordenamiento"),
 ):
     _add_headers(response, api_config)
-    return user_service.list_users(role=role, is_active=is_active)
+    return user_service.list_users(
+        db, role=role, is_active=is_active, sort_by=sort_by, order=order
+    )
 
 
 @router.get(
     "/{user_id}",
     response_model=UserResponse,
     summary="Consultar usuario por ID",
-    description="Devuelve un usuario existente identificado por su **user_id**.",
+    description="Busca un usuario en la base de datos por su **user_id**.",
     response_description="Datos del usuario solicitado.",
 )
 def get_user(
@@ -54,76 +65,71 @@ def get_user(
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Crear usuario",
-    description="Registra un nuevo usuario. El correo debe ser único y el rol debe ser válido.",
+    description="Registra un nuevo usuario en la base de datos. El correo debe ser único.",
     response_description="Usuario creado correctamente.",
 )
 def create_user(
     payload: UserCreate,
     response: Response,
     api_config: ApiConfigDep,
+    db: DbSession,
     _api_key: ApiKeyDep,
 ):
     _add_headers(response, api_config)
-    return user_service.create_user(payload)
+    return user_service.create_user(db, payload)
 
 
 @router.put(
     "/{user_id}",
     response_model=UserResponse,
     summary="Actualizar usuario (completo)",
-    description=(
-        "Reemplaza por completo la información de un usuario existente. "
-        "Todos los campos (**name**, **email**, **role**, **is_active**) son obligatorios."
-    ),
+    description="Reemplaza por completo un usuario existente en la base de datos.",
     response_description="Usuario actualizado con todos sus campos.",
 )
 def update_user(
-    user_id: int,
     payload: UserUpdate,
     response: Response,
     api_config: ApiConfigDep,
+    db: DbSession,
     _api_key: ApiKeyDep,
-    _existing: UserDep,
+    existing: UserDep,
 ):
     _add_headers(response, api_config)
-    return user_service.replace_user(user_id, payload)
+    return user_service.replace_user(db, existing.id, payload)
 
 
 @router.patch(
     "/{user_id}",
     response_model=UserResponse,
     summary="Actualizar usuario (parcial)",
-    description=(
-        "Modifica solo los campos enviados en el body. "
-        "Si no se envía ningún campo, la API responde con **400 Bad Request**."
-    ),
+    description="Modifica solo los campos enviados. Body vacío responde **400 Bad Request**.",
     response_description="Usuario actualizado parcialmente.",
 )
 def partial_update_user(
-    user_id: int,
     payload: UserPatch,
     response: Response,
     api_config: ApiConfigDep,
+    db: DbSession,
     _api_key: ApiKeyDep,
-    _existing: UserDep,
+    existing: UserDep,
 ):
     _add_headers(response, api_config)
-    return user_service.patch_user(user_id, payload)
+    return user_service.patch_user(db, existing.id, payload)
 
 
 @router.delete(
     "/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Eliminar usuario",
-    description="Elimina un usuario existente del sistema. No retorna cuerpo en la respuesta.",
+    description="Elimina un usuario de la base de datos. No retorna cuerpo en la respuesta.",
     response_description="Usuario eliminado correctamente (sin contenido).",
 )
 def delete_user(
-    user_id: int,
     response: Response,
     api_config: ApiConfigDep,
+    db: DbSession,
     _api_key: ApiKeyDep,
-    _existing: UserDep,
+    existing: UserDep,
 ):
     _add_headers(response, api_config)
-    user_service.delete_user(user_id)
+    user_service.delete_user(db, existing.id)
