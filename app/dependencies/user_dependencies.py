@@ -13,8 +13,8 @@ from app.services import user_service
 def get_api_config() -> dict[str, Any]:
     return {
         "app_name": "device_systems",
-        "api_version": "3.0.0",
-        "resource": "users",
+        "api_version": "4.0.0",
+        "resources": ["users", "devices", "loans"],
         "database": "sqlite",
     }
 

@@ -4,15 +4,16 @@ from fastapi import APIRouter, Query, Response, status
 
 from app.dependencies.database_dependency import DbSession
 from app.dependencies.user_dependencies import ApiConfigDep, ApiKeyDep, UserDep
+from app.routes.helpers import add_api_headers
+from app.schemas.loan_schema import LoanDetailResponse
 from app.schemas.user_schema import UserCreate, UserPatch, UserResponse, UserUpdate
-from app.services import user_service
+from app.services import loan_service, user_service
 
 router = APIRouter(prefix="/users", tags=["Users"])
 
 
 def _add_headers(response: Response, api_config: ApiConfigDep) -> None:
-    response.headers["X-App-Name"] = api_config["app_name"]
-    response.headers["X-API-Version"] = api_config["api_version"]
+    add_api_headers(response, api_config)
 
 
 @router.get(
@@ -41,6 +42,24 @@ def list_users(
     return user_service.list_users(
         db, role=role, is_active=is_active, sort_by=sort_by, order=order
     )
+
+
+@router.get(
+    "/{user_id}/loans",
+    response_model=list[LoanDetailResponse],
+    summary="Préstamos de un usuario",
+    description="Consulta los préstamos asociados a un usuario con información del dispositivo.",
+    response_description="Lista de préstamos del usuario.",
+)
+def get_user_loans(
+    user_id: int,
+    response: Response,
+    api_config: ApiConfigDep,
+    db: DbSession,
+    _api_key: ApiKeyDep,
+):
+    _add_headers(response, api_config)
+    return loan_service.get_loans_by_user(db, user_id)
 
 
 @router.get(

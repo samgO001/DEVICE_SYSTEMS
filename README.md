@@ -1,44 +1,47 @@
 # device_systems API
 
-API REST para la gestión de usuarios del sistema **device_systems**, construida con **FastAPI**, **Pydantic v2** y **SQLAlchemy**.
+API REST para la gestión de **usuarios**, **dispositivos tecnológicos** y **préstamos** del sistema **device_systems**, construida con **FastAPI**, **Pydantic v2**, **SQLAlchemy** y **Alembic**.
 
 | Campo | Valor |
 |-------|-------|
-| **Actividad** | GA1-220501096-01-AA1-EV09 – FastAPI con SQLAlchemy |
-| **Tema** | Persistencia de datos y CRUD sobre base de datos |
-| **Rama** | `feature/GA1-EV09-sqlalchemy` |
-| **Versión API** | 3.0.0 |
+| **Actividad** | GA1-220501096-01-AA1-EV10 – FastAPI Avanzado: Migraciones con Alembic, Asociaciones de Modelos y Consultas con Joins |
+| **Tema** | Migraciones de BD, relaciones entre modelos y consultas avanzadas |
+| **Rama** | `feature/GA1-EV10-alembic-relaciones` |
+| **Rama de entrega (unificar con main)** | `device_systems_alembic_relaciones` |
+| **Versión API** | 4.0.0 |
 | **Base de datos** | SQLite (`device_systems.db`) |
+| **Migraciones** | Alembic (`alembic/versions/`) |
 
 ---
 
 ## Descripción de la actividad realizada
 
-En esta evidencia se documenta la **evolución** de `device_systems` respecto a EV08. Los usuarios ya **no se almacenan en memoria**; ahora persisten en una base de datos relacional con **SQLAlchemy**.
+En esta evidencia se documenta la **evolución** de `device_systems` respecto a EV09. La API deja de gestionar solo usuarios y pasa a un sistema relacional completo con **dispositivos** y **préstamos**, versionando los cambios estructurales de la base de datos con **Alembic**.
 
 Cambios principales:
 
-- Conexión a SQLite mediante `engine`, `SessionLocal` y `Base`.
-- Modelo ORM `User` con constraints (`nullable`, `unique`, `index`).
-- Schemas Pydantic separados del modelo de base de datos.
-- Dependencia `get_db()` con `Depends()` para inyectar la sesión.
-- CRUD completo sobre la tabla `users`.
-- Filtros por rol/estado y ordenamiento por nombre o `created_at`.
-- Manejo de errores y códigos HTTP (200, 201, 204, 400, 404, 422).
+- Configuración e inicialización de **Alembic** para migraciones controladas.
+- Nuevos modelos ORM: `Device` y `Loan`, con **ForeignKey** e integridad referencial.
+- Relaciones **One-to-Many** y **Many-to-One** entre `User`, `Device` y `Loan` con `relationship()` y `back_populates`.
+- CRUD completo del recurso `/devices` con filtros avanzados.
+- Gestión de préstamos en `/loans` (crear, devolver, consultar con joins).
+- Consultas con `join()`, `where()`, `like()` / `ilike()`, `and_()` / `or_()`.
+- Schemas Pydantic ampliados (`LoanDetailResponse` con datos relacionados).
+- Manejo de errores y reglas de negocio (dispositivo no disponible, préstamo ya devuelto, etc.).
+- Documentación Swagger/OpenAPI organizada por tags: **Users**, **Devices**, **Loans**.
 
 ---
 
-## Diferencia entre modelo SQLAlchemy y schema Pydantic
+## Relación de temas aplicados
 
-| Aspecto | Modelo SQLAlchemy (`User`) | Schema Pydantic (`UserCreate`, `UserResponse`) |
-|---------|---------------------------|-----------------------------------------------|
-| Ubicación | `app/models/user_model.py` | `app/schemas/user_schema.py` |
-| Propósito | Representa la **tabla** en la BD | Valida **entrada/salida** de la API |
-| Uso | Consultas, inserts, updates con ORM | Body del request y JSON de respuesta |
-| Constraints | `unique=True`, `nullable=False` en columnas | Validadores (`EmailStr`, min length, Enum) |
-| Exposición | **No** se envía directamente al cliente | Sí, define qué ve el cliente |
-
-**Flujo:** el cliente envía `UserCreate` → el servicio crea un `User` (ORM) → la BD guarda el registro → la API responde con `UserResponse`.
+| Tema | Aplicación en el proyecto |
+|------|---------------------------|
+| Alembic | Versionar cambios estructurales y aplicar migraciones con `revision`, `upgrade`, `history` |
+| Asociaciones de modelos | `User` ↔ `Loan` ↔ `Device` con `ForeignKey()` y `relationship()` |
+| One-to-Many / Many-to-One | Un usuario tiene muchos préstamos; un dispositivo aparece en varios préstamos históricos |
+| Consultas con joins | Endpoints que combinan datos de usuario, dispositivo y préstamo |
+| Filtros avanzados | Por nombre, correo, tipo de dispositivo, estado del préstamo o disponibilidad |
+| Integridad referencial | Todo préstamo pertenece a un usuario y dispositivo existentes |
 
 ---
 
@@ -49,7 +52,8 @@ Cambios principales:
 | Python 3.10+ | Lenguaje base |
 | FastAPI | Framework web y OpenAPI |
 | Uvicorn | Servidor ASGI |
-| SQLAlchemy 2.x | ORM y persistencia |
+| SQLAlchemy 2.x | ORM, relaciones y consultas con joins |
+| Alembic | Migraciones de base de datos |
 | Pydantic v2 | Validación y serialización |
 | SQLite | Base de datos relacional local |
 | Git / GitHub | Control de versiones |
@@ -61,8 +65,26 @@ Cambios principales:
 ### Instalar dependencias
 
 ```powershell
-cd "c:\Users\Sena\Documents\Adso3144585\Navia\DEVICE_SYSTEMS"
+cd "c:\Users\Sena\Documents\Adso3144585\DEVICE_SYSTEMS"
 py -m pip install -r requirements.txt
+```
+
+**Dependencias adicionales (EV10):** `alembic` agregado a `requirements.txt`.
+
+### Configurar y aplicar migraciones con Alembic
+
+```bash
+# Inicializar Alembic (solo la primera vez, desde la raíz del proyecto)
+alembic init alembic
+
+# Generar migración automática a partir de los modelos
+alembic revision --autogenerate -m "create devices and loans tables"
+
+# Aplicar migraciones pendientes
+alembic upgrade head
+
+# Consultar historial de migraciones
+alembic history
 ```
 
 ### Ejecutar el servidor
@@ -71,38 +93,47 @@ py -m pip install -r requirements.txt
 py -m uvicorn app.main:app --reload
 ```
 
-Al iniciar, la API crea automáticamente la tabla `users` y carga datos iniciales si la BD está vacía.
-
 | Recurso | URL |
 |---------|-----|
 | API base | http://127.0.0.1:8000 |
 | Swagger UI | http://127.0.0.1:8000/docs |
 | ReDoc | http://127.0.0.1:8000/redoc |
 
-**Archivo de BD generado:** `device_systems.db` (en la raíz del proyecto).
+**Archivo de BD:** `device_systems.db` (en la raíz del proyecto).
 
 ---
 
-## Estructura del proyecto (EV09)
+## Estructura del proyecto (EV10)
 
 ```
 device_systems/
 ├── app/
 │   ├── main.py
 │   ├── database/
-│   │   └── connection.py          # Engine, SessionLocal, Base
+│   │   └── connection.py              # Engine, SessionLocal, Base, metadata
 │   ├── models/
-│   │   └── user_model.py          # Modelo SQLAlchemy User
+│   │   ├── user_model.py              # Modelo User + relación loans
+│   │   ├── device_model.py            # Modelo Device + relación loans
+│   │   └── loan_model.py              # Modelo Loan + FK user_id, device_id
 │   ├── schemas/
-│   │   └── user_schema.py         # Schemas Pydantic
+│   │   ├── user_schema.py
+│   │   ├── device_schema.py           # DeviceCreate, DeviceUpdate, DeviceResponse
+│   │   └── loan_schema.py             # LoanCreate, LoanUpdate, LoanResponse, LoanDetailResponse
 │   ├── routes/
-│   │   └── user_routes.py
+│   │   ├── user_routes.py
+│   │   ├── device_routes.py
+│   │   └── loan_routes.py
 │   ├── services/
-│   │   └── user_service.py        # CRUD con sesión DB
+│   │   ├── user_service.py
+│   │   ├── device_service.py
+│   │   └── loan_service.py
 │   └── dependencies/
-│       ├── database_dependency.py # get_db()
-│       └── user_dependencies.py
-├── device_systems.db              # SQLite (generado al ejecutar)
+│       └── database_dependency.py     # get_db()
+├── alembic/
+│   ├── env.py                         # Configuración: URL BD + metadata
+│   └── versions/                      # Migraciones generadas
+├── alembic.ini
+├── device_systems.db
 ├── imagenes/
 ├── requirements.txt
 └── README.md
@@ -110,39 +141,158 @@ device_systems/
 
 ---
 
-## Modelo SQLAlchemy — tabla `users`
+## Modelos SQLAlchemy y relaciones
+
+### Tabla `users` (heredada de EV09)
 
 | Campo | Tipo | Restricción |
 |-------|------|-------------|
-| `id` | Integer | Primary Key, index |
-| `name` | String | `nullable=False` |
-| `email` | String | `unique=True`, `nullable=False`, index |
-| `role` | String | `nullable=False` |
+| `id` | Integer | Primary Key |
+| `name` | String | Obligatorio |
+| `email` | String | Único, obligatorio |
+| `role` | String | Obligatorio |
 | `is_active` | Boolean | default `True` |
-| `created_at` | DateTime | default `datetime.utcnow` |
+| `created_at` | DateTime | Fecha de creación |
+
+**Relación:** `loans = relationship("Loan", back_populates="user")`
+
+### Tabla `devices`
+
+| Campo | Tipo | Restricción |
+|-------|------|-------------|
+| `id` | Integer | Primary Key |
+| `name` | String | Obligatorio |
+| `serial_number` | String | Único, obligatorio |
+| `device_type` | String | Obligatorio (`laptop`, `tablet`, `proyector`, `cámara`, `router`, `monitor`) |
+| `brand` | String | Opcional |
+| `is_available` | Boolean | default `True` |
+| `created_at` | DateTime | Fecha de creación |
+
+**Relación:** `loans = relationship("Loan", back_populates="device")`
+
+### Tabla `loans`
+
+| Campo | Tipo | Restricción |
+|-------|------|-------------|
+| `id` | Integer | Primary Key |
+| `user_id` | Integer | Foreign Key → `users.id` |
+| `device_id` | Integer | Foreign Key → `devices.id` |
+| `loan_date` | DateTime | Fecha de préstamo |
+| `return_date` | DateTime | Opcional |
+| `status` | String | Obligatorio (`active`, `returned`, `overdue`) |
+
+**Relaciones:**
+
+```python
+user = relationship("User", back_populates="loans")
+device = relationship("Device", back_populates="loans")
+```
+
+### Diagrama de relaciones
+
+```
+User (1) ──────< (N) Loan (N) >────── (1) Device
+  │                    │                    │
+  id              user_id, device_id         id
+```
 
 ---
 
 ## Tabla de endpoints
 
+### Users (heredado de EV09)
+
 | Método | Ruta | Descripción | Código éxito |
 |--------|------|-------------|--------------|
-| GET | `/` | Health check | 200 |
-| GET | `/users` | Listar (filtros + orden) | 200 |
+| GET | `/users` | Listar usuarios (filtros + orden) | 200 |
 | GET | `/users/{user_id}` | Consultar por ID | 200 |
-| POST | `/users` | Crear en BD | 201 |
+| GET | `/users/{user_id}/loans` | Préstamos de un usuario (join) | 200 |
+| POST | `/users` | Crear usuario | 201 |
 | PUT | `/users/{user_id}` | Actualización completa | 200 |
 | PATCH | `/users/{user_id}` | Actualización parcial | 200 |
-| DELETE | `/users/{user_id}` | Eliminar de BD | 204 |
+| DELETE | `/users/{user_id}` | Eliminar usuario | 204 |
 
-### Query parameters (GET /users)
+### Devices
 
-| Parámetro | Tipo | Descripción |
-|-----------|------|-------------|
-| `role` | string | `admin`, `support`, `user` |
-| `is_active` | boolean | `true` o `false` |
-| `sort_by` | string | `name` o `created_at` |
-| `order` | string | `asc` o `desc` |
+| Método | Ruta | Descripción | Código éxito |
+|--------|------|-------------|--------------|
+| GET | `/devices` | Listar dispositivos (filtros) | 200 |
+| GET | `/devices/{device_id}` | Consultar por ID | 200 |
+| GET | `/devices/{device_id}/loans` | Historial de préstamos del dispositivo | 200 |
+| POST | `/devices` | Crear dispositivo | 201 |
+| PUT | `/devices/{device_id}` | Actualización completa | 200 |
+| PATCH | `/devices/{device_id}` | Actualización parcial | 200 |
+| DELETE | `/devices/{device_id}` | Eliminar dispositivo | 204 |
+
+**Query parameters (GET /devices):**
+
+| Parámetro | Ejemplo | Descripción |
+|-----------|---------|-------------|
+| `device_type` | `?device_type=laptop` | Filtrar por tipo |
+| `is_available` | `?is_available=true` | Filtrar por disponibilidad |
+| `brand` | `?brand=lenovo` | Filtrar por marca |
+| `search` | `?search=thinkpad` | Búsqueda parcial en nombre |
+
+### Loans
+
+| Método | Ruta | Descripción | Código éxito |
+|--------|------|-------------|--------------|
+| GET | `/loans` | Listar préstamos (filtros) | 200 |
+| GET | `/loans/details` | Préstamos con datos de usuario y dispositivo (join) | 200 |
+| GET | `/loans/{loan_id}` | Consultar préstamo por ID | 200 |
+| POST | `/loans` | Crear préstamo (valida disponibilidad) | 201 |
+| PATCH | `/loans/{loan_id}/return` | Devolver dispositivo | 200 |
+
+**Query parameters (GET /loans):**
+
+| Parámetro | Ejemplo | Descripción |
+|-----------|---------|-------------|
+| `status` | `?status=active` | Filtrar por estado |
+| `user_email` | `?user_email=aprendiz@sena.edu.co` | Filtrar por correo del usuario |
+| `device_type` | `?device_type=laptop` | Filtrar por tipo de dispositivo |
+
+---
+
+## Reglas de negocio — préstamos
+
+### POST /loans
+
+1. Validar que el **usuario exista** → 404 si no.
+2. Validar que el **dispositivo exista** → 404 si no.
+3. Validar que el dispositivo esté **disponible** (`is_available=True`) → 409 si no.
+4. Crear el préstamo con `status=active`.
+5. Cambiar `is_available` del dispositivo a `False`.
+
+### PATCH /loans/{loan_id}/return
+
+1. Validar que el **préstamo exista** → 404 si no.
+2. Validar que no esté ya **devuelto** → 409 si `status=returned`.
+3. Marcar préstamo como `returned` y asignar `return_date`.
+4. Cambiar `is_available` del dispositivo a `True`.
+
+---
+
+## Ejemplo de respuesta con join (LoanDetailResponse)
+
+```json
+{
+  "loan_id": 1,
+  "status": "active",
+  "loan_date": "2026-06-23T10:00:00",
+  "return_date": null,
+  "user": {
+    "id": 1,
+    "name": "Ana Pérez",
+    "email": "ana@sena.edu.co"
+  },
+  "device": {
+    "id": 3,
+    "name": "Laptop Lenovo ThinkPad",
+    "serial_number": "LEN-2024-001",
+    "device_type": "laptop"
+  }
+}
+```
 
 ---
 
@@ -150,84 +300,167 @@ device_systems/
 
 | Situación | Código |
 |-----------|--------|
-| Consulta / actualización exitosa | 200 OK |
-| Usuario creado | 201 Created |
-| Usuario eliminado | 204 No Content |
-| Usuario no encontrado | 404 Not Found |
-| Email duplicado, PATCH vacío | 400 Bad Request |
+| Consulta / actualización / devolución exitosa | 200 OK |
+| Usuario, dispositivo o préstamo creado | 201 Created |
+| Eliminación exitosa | 204 No Content |
+| Recurso no encontrado (usuario, dispositivo, préstamo) | 404 Not Found |
+| Número de serie duplicado, filtros inválidos | 400 Bad Request |
+| Dispositivo no disponible, préstamo ya devuelto | 409 Conflict |
 | Validación Pydantic | 422 Unprocessable Entity |
 
 ---
 
-## Dependency Injection
+## Configuración de Alembic
 
-| Dependencia | Archivo | Función |
-|-------------|---------|---------|
-| `get_db()` | `database_dependency.py` | Entrega sesión SQLAlchemy; cierra al finalizar |
-| `get_user_or_404()` | `user_dependencies.py` | Busca usuario en BD o 404 |
-| `get_api_config()` | `user_dependencies.py` | Metadatos de la API |
-| `verify_api_key()` | `user_dependencies.py` | Cabecera opcional `X-API-Key` |
+Archivos clave:
 
-```python
-DbSession = Annotated[Session, Depends(get_db)]
-UserDep = Annotated[User, Depends(get_user_or_404)]
+| Archivo | Propósito |
+|---------|-----------|
+| `alembic.ini` | URL de conexión a la base de datos |
+| `alembic/env.py` | Importa `Base.metadata` y modelos de `app/models/` |
+| `alembic/versions/*.py` | Scripts de migración generados |
+
+Comandos de evidencia:
+
+```bash
+alembic init alembic
+alembic revision --autogenerate -m "create devices and loans tables"
+alembic upgrade head
+alembic history
 ```
 
 ---
 
-## Pruebas funcionales recomendadas
+## Pruebas funcionales mínimas
 
-1. Crear usuario válido (POST) → **201**
-2. Crear con email repetido → **400**
-3. Listar usuarios (GET `/users`) → **200**
-4. Consultar por ID → **200**
-5. Consultar ID inexistente → **404**
-6. Filtrar `?role=admin` y `?is_active=true`
-7. Ordenar `?sort_by=name&order=asc`
-8. PUT actualización completa → **200**
-9. PATCH parcial → **200**
-10. DELETE → **204** y verificar que ya no existe
+| # | Escenario | Resultado esperado |
+|---|-----------|-------------------|
+| 1 | Ejecutar migraciones con Alembic | Tablas `users`, `devices`, `loans` creadas |
+| 2 | Crear usuario (POST `/users`) | 201 Created |
+| 3 | Crear dispositivo (POST `/devices`) | 201 Created |
+| 4 | Crear préstamo (POST `/loans`) | 201; dispositivo `is_available=false` |
+| 5 | Prestar dispositivo no disponible | 409 Conflict |
+| 6 | Listar préstamos con join (GET `/loans/details`) | 200 con user + device |
+| 7 | Filtrar préstamos por estado (`?status=active`) | 200 filtrado |
+| 8 | Filtrar por tipo de dispositivo (`?device_type=laptop`) | 200 filtrado |
+| 9 | Consultar préstamos de un usuario (`GET /users/{id}/loans`) | 200 |
+| 10 | Devolver dispositivo (`PATCH /loans/{id}/return`) | 200; status=returned |
+| 11 | Verificar dispositivo disponible de nuevo | GET device → `is_available=true` |
+| 12 | Historial de préstamos del dispositivo (`GET /devices/{id}/loans`) | 200 |
 
 ---
 
-## Evolución EV08 → EV09
+## Evolución EV09 → EV10
 
-| EV08 | EV09 |
+| EV09 | EV10 |
 |------|------|
-| Datos en memoria (`users_db.py`) | SQLite + SQLAlchemy |
-| Sin modelo ORM | `models/user_model.py` |
-| Sin `created_at` | Campo `created_at` en BD y respuesta |
-| Sin `get_db()` | `database_dependency.py` |
-| Versión 2.0.0 | Versión **3.0.0** |
+| Solo recurso `/users` | Recursos `/users`, `/devices`, `/loans` |
+| Tabla creada con `create_all()` | Migraciones versionadas con **Alembic** |
+| Sin relaciones entre modelos | `User` ↔ `Loan` ↔ `Device` con FK y `relationship()` |
+| Consultas simples sobre una tabla | Consultas con **joins** y filtros avanzados |
+| Versión 3.0.0 | Versión **4.0.0** |
 
 ---
 
 ## Evidencias de aprendizaje
 
-Capturas en la carpeta **`imagenes/`**. Para EV09 se recomienda agregar:
+Capturas en la carpeta **`imagenes/ev10/`**.
 
-| Archivo sugerido | Contenido |
-|------------------|-----------|
-| `30-estructura-ev09.png` | Estructura del proyecto en el editor |
-| `31-device-systems-db.png` | Archivo `device_systems.db` generado |
-| `32-swagger-ev09.png` | Swagger UI v3.0.0 |
-| `33-crud-bd.png` | Pruebas CRUD en Swagger |
-| `34-errores-bd.png` | 404, 400, 422 |
+### Alembic — migraciones
 
-### EV08 — referencia anterior
+`alembic init` ya estaba configurado; la captura muestra que la carpeta `alembic/` existe.
 
-Ver capturas `01`–`28` en `imagenes/` (documentación de la actividad previa).
+![Alembic init](imagenes/ev10/40-alembic-init.png)
+
+Generación automática de la migración:
+
+![Alembic revision autogenerate](imagenes/ev10/41-alembic-revision.png)
+
+Aplicación de la migración:
+
+![Alembic upgrade head](imagenes/ev10/42-alembic-upgrade.png)
+
+Historial de migraciones:
+
+![Alembic history](imagenes/ev10/42b-alembic-history.png)
+
+### Swagger UI — documentación OpenAPI v4.0.0
+
+Tag **Users**:
+
+![Swagger Users](imagenes/ev10/44-swagger-users.png)
+
+Tag **Devices**:
+
+![Swagger Devices](imagenes/ev10/44-swagger-devices.png)
+
+Tag **Loans**:
+
+![Swagger Loans](imagenes/ev10/44-swagger-loans.png)
+
+Schemas Pydantic (Device, Loan, User):
+
+![Swagger Schemas 1](imagenes/ev10/44-swagger-schemas-1.png)
+
+![Swagger Schemas 2](imagenes/ev10/44-swagger-schemas-2.png)
+
+### Pruebas funcionales en Swagger
+
+**POST /users** — Crear usuario:
+
+![POST /users](imagenes/ev10/45-crear-usuario.png)
+
+**POST /devices** — Crear dispositivo:
+
+![POST /devices](imagenes/ev10/46-crear-dispositivo.png)
+
+**POST /loans** — Crear préstamo:
+
+![POST /loans](imagenes/ev10/47-crear-prestamo.png)
+
+### Resumen de evidencias EV10
+
+| # | Archivo | Estado |
+|---|---------|--------|
+| 40 | `40-alembic-init.png` | ✅ |
+| 41 | `41-alembic-revision.png` | ✅ |
+| 42 | `42-alembic-upgrade.png` | ✅ |
+| 42b | `42b-alembic-history.png` | ✅ |
+| 44 | Swagger (users, devices, loans, schemas) | ✅ |
+| 45 | `45-crear-usuario.png` | ✅ |
+| 46 | `46-crear-dispositivo.png` | ✅ |
+| 47 | `47-crear-prestamo.png` | ✅ |
+
+### EV09 y anteriores — referencia
+
+Ver capturas `01`–`34` en `imagenes/` (documentación de actividades previas).
 
 ---
 
 ## Reflexión final
 
-La persistencia con SQLAlchemy permite que los datos **sobrevivan** al reinicio del servidor, algo imposible con listas en memoria. Separar **modelo ORM** y **schema Pydantic** mantiene la API segura y clara: la BD define la estructura real y Pydantic controla lo que entra y sale por HTTP. Los **constraints** en el modelo (`unique` en email) complementan las validaciones de Pydantic y evitan datos inconsistentes en la base de datos.
+Esta actividad permitió comprender cómo **evolucionar** una API REST desde un CRUD con una sola tabla hacia un sistema con **relaciones**, **integridad referencial** y **consultas más potentes**.
+
+- **Alembic** permite versionar cambios estructurales de la BD de forma controlada, sin perder datos ni recrear tablas manualmente.
+- Las **relaciones SQLAlchemy** (`ForeignKey`, `relationship`, `back_populates`) modelan la realidad del negocio: un usuario puede tener muchos préstamos y un dispositivo puede aparecer en varios registros históricos.
+- Las **consultas con joins** combinan información de varias tablas en una sola respuesta, evitando múltiples peticiones al cliente.
+- Los **filtros avanzados** (`where`, `like`, `and_`, `or_`) hacen la API flexible para búsquedas reales.
+- Separar **reglas de negocio** (disponibilidad del dispositivo, estado del préstamo) en la capa de servicios mantiene la API consistente y predecible.
+
+El modelado relacional en APIs REST es fundamental para sistemas backend profesionales donde los datos están interconectados y deben consultarse de forma eficiente y segura.
 
 ---
 
 ## Rama de trabajo
 
 ```text
-feature/GA1-EV09-sqlalchemy
+feature/GA1-EV10-alembic-relaciones
 ```
+
+Rama de entrega para unificar con `main` (según guía de la actividad):
+
+```text
+device_systems_alembic_relaciones
+```
+
+**Material de apoyo:** [Guía de aprendizaje – Material de apoyo](https://educated-show-144.notion.site/Guia-de-aprendizaje-Material-de-apoyo-2414671e02a180eebe92d827e2f7c8d1)
