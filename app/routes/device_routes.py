@@ -1,10 +1,10 @@
 from typing import Optional
-
 from fastapi import APIRouter, Query, Response, status
 
 from app.dependencies.database_dependency import DbSession
 from app.dependencies.device_dependencies import DeviceDep
-from app.dependencies.user_dependencies import ApiConfigDep, ApiKeyDep
+from app.dependencies.user_dependencies import ApiConfigDep
+from app.dependencies.auth_dependency import CurrentUserDep, SupportUserDep, AdminUserDep
 from app.routes.helpers import add_api_headers
 from app.schemas.device_schema import DeviceCreate, DevicePatch, DeviceResponse, DeviceUpdate
 from app.schemas.loan_schema import LoanDetailResponse
@@ -27,7 +27,7 @@ def list_devices(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
     device_type: Optional[str] = Query(
         None, description="Filtrar por tipo: laptop, tablet, proyector, cámara, router, monitor"
     ),
@@ -57,7 +57,7 @@ def get_device_loans(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
 ):
     add_api_headers(response, api_config)
     return loan_service.get_loans_by_device(db, existing.id)
@@ -74,7 +74,7 @@ def get_device(
     device: DeviceDep,
     response: Response,
     api_config: ApiConfigDep,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
 ):
     add_api_headers(response, api_config)
     return device
@@ -93,7 +93,7 @@ def create_device(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: SupportUserDep,
 ):
     add_api_headers(response, api_config)
     return device_service.create_device(db, payload)
@@ -111,7 +111,7 @@ def update_device(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: SupportUserDep,
     existing: DeviceDep,
 ):
     add_api_headers(response, api_config)
@@ -130,7 +130,7 @@ def partial_update_device(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: SupportUserDep,
     existing: DeviceDep,
 ):
     add_api_headers(response, api_config)
@@ -148,7 +148,7 @@ def delete_device(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: AdminUserDep,
     existing: DeviceDep,
 ):
     add_api_headers(response, api_config)

@@ -1,20 +1,32 @@
+import os
 from contextlib import asynccontextmanager
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
+from slowapi import _rate_limit_exceeded_handler
 
 from app.database.connection import SessionLocal
 from app.dependencies.user_dependencies import ApiConfigDep, ApiKeyDep
+from app.dependencies.rate_limiter import limiter
+from app.middlewares.request_middleware import RequestMiddleware
 from app.models.device_model import Device
 from app.models.user_model import User
 from app.routes.device_routes import router as device_router
 from app.routes.loan_routes import router as loan_router
 from app.routes.user_routes import router as user_router
+from app.auth.auth_routes import router as auth_router
 
 
 def _seed_initial_data() -> None:
     """Carga datos iniciales si las tablas están vacías."""
     db = SessionLocal()
     try:
+        # Default password is "ChangeMe123*"
+        default_pwd_hash = "$2b$12$1xuV0AHMzLYwYp3dMYHSQ.u1Zt56wWpxzFFr/5RdEXRzefsm9TpcW"
         if db.query(User).count() == 0:
             db.add_all(
                 [
@@ -22,24 +34,28 @@ def _seed_initial_data() -> None:
                         name="Carlos Mendoza",
                         email="carlos@devicesystems.com",
                         role="admin",
+                        hashed_password=default_pwd_hash,
                         is_active=True,
                     ),
                     User(
                         name="Laura Gómez",
                         email="laura@devicesystems.com",
                         role="support",
+                        hashed_password=default_pwd_hash,
                         is_active=True,
                     ),
                     User(
                         name="Ana Pérez",
                         email="ana@sena.edu.co",
                         role="user",
+                        hashed_password=default_pwd_hash,
                         is_active=True,
                     ),
                     User(
                         name="Pedro Ruiz",
                         email="pedro@devicesystems.com",
                         role="user",
+                        hashed_password=default_pwd_hash,
                         is_active=False,
                     ),
                 ]
@@ -92,14 +108,8 @@ async def lifespan(_app: FastAPI):
 
 app = FastAPI(
     title="device_systems API",
-    description=(
-        "API REST para la gestión de **usuarios**, **dispositivos** y **préstamos** "
-        "del sistema **device_systems**.\n\n"
-        "Evolución EV10: migraciones con **Alembic**, relaciones entre modelos "
-        "y consultas con **joins** y filtros avanzados.\n\n"
-        "**Actividad:** GA1-220501096-01-AA1-EV10 – FastAPI Avanzado."
-    ),
-    version="4.0.0",
+    description="API REST segura para gestión de usuarios, dispositivos y préstamos",
+    version="3.0.0",
     contact={
         "name": "device_systems Team",
         "email": "soporte@devicesystems.com",
@@ -107,13 +117,33 @@ app = FastAPI(
     license_info={"name": "Uso académico SENA"},
     lifespan=lifespan,
     openapi_tags=[
+        {"name": "Auth", "description": "Autenticación y registro"},
         {"name": "Users", "description": "Gestión de usuarios del sistema"},
         {"name": "Devices", "description": "Gestión de dispositivos tecnológicos"},
         {"name": "Loans", "description": "Préstamos y devoluciones de dispositivos"},
+        {"name": "Security", "description": "CORS, rate limiting, middleware y cabeceras de seguridad"},
         {"name": "Root", "description": "Health check y metadatos de la API"},
     ],
 )
 
+# CORS configuration
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Custom tracking and logging middleware
+app.add_middleware(RequestMiddleware)
+
+# SlowAPI rate limiting configuration
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
+# Include routers
+app.include_router(auth_router)
 app.include_router(user_router)
 app.include_router(device_router)
 app.include_router(loan_router)
@@ -133,7 +163,38 @@ def root(api_config: ApiConfigDep, _api_key: ApiKeyDep):
         "status": "running",
         "database": api_config["database"],
         "migrations": "alembic",
-        "resources": ["users", "devices", "loans"],
+        "resources": ["auth", "users", "devices", "loans"],
         "docs": "/docs",
         "redoc": "/redoc",
+    }
+
+
+@app.get(
+    "/security/info",
+    tags=["Security"],
+    summary="Información de seguridad de la API",
+    description=(
+        "Resume las medidas de protección activas: CORS, rate limiting, "
+        "middleware de trazabilidad y autenticación OAuth2 con JWT."
+    ),
+    response_description="Configuración de seguridad aplicada en la API.",
+)
+def security_info():
+    return {
+        "cors": {
+            "allow_origins": ["http://localhost:5173", "http://localhost:3000"],
+            "allow_credentials": True,
+            "allow_methods": ["*"],
+            "allow_headers": ["*"],
+            "note": "En producción no se debe usar allow_origins=['*'] con allow_credentials=True",
+        },
+        "rate_limiting": {
+            "POST /auth/login": "5/minute",
+            "POST /auth/register": "3/minute",
+            "GET /users": "30/minute",
+            "POST /loans": "10/minute",
+        },
+        "middleware_headers": ["X-App-Name", "X-Process-Time", "X-Request-ID"],
+        "authentication": "OAuth2 Password Bearer + JWT (HS256)",
+        "password_hashing": "passlib bcrypt",
     }

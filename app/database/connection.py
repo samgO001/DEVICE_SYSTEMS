@@ -1,9 +1,13 @@
 """Configuración de SQLAlchemy: engine, sesión y base declarativa."""
 
+import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import declarative_base, sessionmaker
+from dotenv import load_dotenv
 
-DATABASE_URL = "sqlite:///./device_systems.db"
+load_dotenv()
+
+DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./device_systems.db")
 
 engine = create_engine(
     DATABASE_URL,

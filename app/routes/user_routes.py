@@ -1,9 +1,10 @@
 from typing import Literal, Optional
-
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Query, Response, status, Request
 
 from app.dependencies.database_dependency import DbSession
-from app.dependencies.user_dependencies import ApiConfigDep, ApiKeyDep, UserDep
+from app.dependencies.user_dependencies import ApiConfigDep, UserDep
+from app.dependencies.auth_dependency import CurrentUserDep
+from app.dependencies.rate_limiter import limiter
 from app.routes.helpers import add_api_headers
 from app.schemas.loan_schema import LoanDetailResponse
 from app.schemas.user_schema import UserCreate, UserPatch, UserResponse, UserUpdate
@@ -26,11 +27,13 @@ def _add_headers(response: Response, api_config: ApiConfigDep) -> None:
     ),
     response_description="Lista de usuarios persistidos en SQLite.",
 )
+@limiter.limit("30/minute")
 def list_users(
+    request: Request,
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
     role: Optional[str] = Query(None, description="Filtrar por rol: admin | support | user"),
     is_active: Optional[bool] = Query(None, description="Filtrar por estado activo/inactivo"),
     sort_by: Optional[Literal["name", "created_at"]] = Query(
@@ -56,7 +59,7 @@ def get_user_loans(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
 ):
     _add_headers(response, api_config)
     return loan_service.get_loans_by_user(db, user_id)
@@ -73,7 +76,7 @@ def get_user(
     user: UserDep,
     response: Response,
     api_config: ApiConfigDep,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
 ):
     _add_headers(response, api_config)
     return user
@@ -92,7 +95,7 @@ def create_user(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
 ):
     _add_headers(response, api_config)
     return user_service.create_user(db, payload)
@@ -110,7 +113,7 @@ def update_user(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
     existing: UserDep,
 ):
     _add_headers(response, api_config)
@@ -129,7 +132,7 @@ def partial_update_user(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
     existing: UserDep,
 ):
     _add_headers(response, api_config)
@@ -147,7 +150,7 @@ def delete_user(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
     existing: UserDep,
 ):
     _add_headers(response, api_config)

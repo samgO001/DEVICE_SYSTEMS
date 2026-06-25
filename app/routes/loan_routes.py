@@ -1,10 +1,11 @@
 from typing import Optional
-
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Query, Response, status, Request
 
 from app.dependencies.database_dependency import DbSession
 from app.dependencies.loan_dependencies import LoanDep
-from app.dependencies.user_dependencies import ApiConfigDep, ApiKeyDep
+from app.dependencies.user_dependencies import ApiConfigDep
+from app.dependencies.auth_dependency import CurrentUserDep, SupportUserDep
+from app.dependencies.rate_limiter import limiter
 from app.routes.helpers import add_api_headers
 from app.schemas.loan_schema import LoanCreate, LoanDetailResponse, LoanResponse
 from app.services import loan_service
@@ -26,7 +27,7 @@ def list_loans_details(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: SupportUserDep,
     status: Optional[str] = Query(None, description="Filtrar por estado: active, returned, overdue"),
     user_email: Optional[str] = Query(None, description="Filtrar por correo del usuario"),
     device_type: Optional[str] = Query(None, description="Filtrar por tipo de dispositivo"),
@@ -54,7 +55,7 @@ def list_loans(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
     status: Optional[str] = Query(None, description="Filtrar por estado: active, returned, overdue"),
     user_email: Optional[str] = Query(None, description="Filtrar por correo del usuario"),
     device_type: Optional[str] = Query(None, description="Filtrar por tipo de dispositivo"),
@@ -79,7 +80,7 @@ def get_loan(
     loan: LoanDep,
     response: Response,
     api_config: ApiConfigDep,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
 ):
     add_api_headers(response, api_config)
     return loan
@@ -100,12 +101,14 @@ def get_loan(
         409: {"description": "Dispositivo no disponible o préstamo activo existente"},
     },
 )
+@limiter.limit("10/minute")
 def create_loan(
+    request: Request,
     payload: LoanCreate,
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: CurrentUserDep,
 ):
     add_api_headers(response, api_config)
     return loan_service.create_loan(db, payload)
@@ -130,7 +133,7 @@ def return_loan(
     response: Response,
     api_config: ApiConfigDep,
     db: DbSession,
-    _api_key: ApiKeyDep,
+    current_user: SupportUserDep,
 ):
     add_api_headers(response, api_config)
     return loan_service.return_loan(db, loan_id)

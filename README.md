@@ -1,14 +1,13 @@
 # device_systems API
 
-API REST para la gestión de **usuarios**, **dispositivos tecnológicos** y **préstamos** del sistema **device_systems**, construida con **FastAPI**, **Pydantic v2**, **SQLAlchemy** y **Alembic**.
+API REST **segura** para la gestión de **usuarios**, **dispositivos tecnológicos** y **préstamos** del sistema **device_systems**, construida con **FastAPI**, **Pydantic v2**, **SQLAlchemy**, **Alembic**, **OAuth2/JWT**, **passlib** y **slowapi**.
 
 | Campo | Valor |
 |-------|-------|
-| **Actividad** | GA1-220501096-01-AA1-EV10 – FastAPI Avanzado: Migraciones con Alembic, Asociaciones de Modelos y Consultas con Joins |
-| **Tema** | Migraciones de BD, relaciones entre modelos y consultas avanzadas |
-| **Rama** | `feature/GA1-EV10-alembic-relaciones` |
-| **Rama de entrega (unificar con main)** | `device_systems_alembic_relaciones` |
-| **Versión API** | 4.0.0 |
+| **Actividad** | GA1-220501096-01-AA1-EV11 – FastAPI Seguridad: Autenticación, Middleware, CORS, Rate Limiting y Validación Avanzada |
+| **Tema** | Seguridad REST, OAuth2, JWT, roles, middleware, CORS y rate limiting |
+| **Rama de entrega (unificar con main)** | `device_systems_security` |
+| **Versión API** | 3.0.0 |
 | **Base de datos** | SQLite (`device_systems.db`) |
 | **Migraciones** | Alembic (`alembic/versions/`) |
 
@@ -16,19 +15,19 @@ API REST para la gestión de **usuarios**, **dispositivos tecnológicos** y **pr
 
 ## Descripción de la actividad realizada
 
-En esta evidencia se documenta la **evolución** de `device_systems` respecto a EV09. La API deja de gestionar solo usuarios y pasa a un sistema relacional completo con **dispositivos** y **préstamos**, versionando los cambios estructurales de la base de datos con **Alembic**.
+En esta evidencia se **evoluciona** `device_systems` respecto a EV10, agregando una capa de seguridad profesional sobre la API relacional existente. La funcionalidad de usuarios, dispositivos y préstamos se conserva, pero ahora está **protegida por autenticación, autorización por roles, validaciones avanzadas y controles de abuso**.
 
 Cambios principales:
 
-- Configuración e inicialización de **Alembic** para migraciones controladas.
-- Nuevos modelos ORM: `Device` y `Loan`, con **ForeignKey** e integridad referencial.
-- Relaciones **One-to-Many** y **Many-to-One** entre `User`, `Device` y `Loan` con `relationship()` y `back_populates`.
-- CRUD completo del recurso `/devices` con filtros avanzados.
-- Gestión de préstamos en `/loans` (crear, devolver, consultar con joins).
-- Consultas con `join()`, `where()`, `like()` / `ilike()`, `and_()` / `or_()`.
-- Schemas Pydantic ampliados (`LoanDetailResponse` con datos relacionados).
-- Manejo de errores y reglas de negocio (dispositivo no disponible, préstamo ya devuelto, etc.).
-- Documentación Swagger/OpenAPI organizada por tags: **Users**, **Devices**, **Loans**.
+- Autenticación **OAuth2 + JWT** con endpoints `/auth/register`, `/auth/login` y `/auth/me`.
+- Hash seguro de contraseñas con **passlib (bcrypt)** — ninguna contraseña se guarda en texto plano.
+- Protección de rutas mediante dependencias: `get_current_user`, `get_current_active_user`, `require_admin`, `require_admin_or_support`.
+- Validaciones avanzadas con **Pydantic v2** (`Field`, `field_validator`, `ConfigDict`).
+- **Middleware personalizado** con trazabilidad (`X-Request-ID`, `X-Process-Time`, `X-App-Name`).
+- Configuración **CORS** para clientes frontend locales.
+- **Rate limiting** con slowapi en endpoints sensibles.
+- Migración Alembic para el campo `hashed_password` en la tabla `users`.
+- Documentación Swagger/OpenAPI v3.0.0 con esquema OAuth2 y tags organizados.
 
 ---
 
@@ -36,12 +35,13 @@ Cambios principales:
 
 | Tema | Aplicación en el proyecto |
 |------|---------------------------|
-| Alembic | Versionar cambios estructurales y aplicar migraciones con `revision`, `upgrade`, `history` |
-| Asociaciones de modelos | `User` ↔ `Loan` ↔ `Device` con `ForeignKey()` y `relationship()` |
-| One-to-Many / Many-to-One | Un usuario tiene muchos préstamos; un dispositivo aparece en varios préstamos históricos |
-| Consultas con joins | Endpoints que combinan datos de usuario, dispositivo y préstamo |
-| Filtros avanzados | Por nombre, correo, tipo de dispositivo, estado del préstamo o disponibilidad |
-| Integridad referencial | Todo préstamo pertenece a un usuario y dispositivo existentes |
+| Pydantic v2 | `Field()`, `field_validator`, `ConfigDict(from_attributes=True)` en schemas de auth y respuesta |
+| Middleware | `RequestMiddleware`: tiempo de respuesta, cabeceras globales, correlation ID y logging |
+| CORS | `CORSMiddleware` con orígenes locales y `allow_credentials=True` |
+| Hash con passlib | `get_password_hash()` / `verify_password()` en `app/auth/security.py` |
+| OAuth2 + JWT | Login con `OAuth2PasswordRequestForm`, tokens HS256, protección con `OAuth2PasswordBearer` |
+| Rate limiting | slowapi: login 5/min, register 3/min, GET /users 30/min, POST /loans 10/min |
+| Seguridad REST | Roles (`admin`, `support`, `user`), códigos 401/403/429, variables en `.env` |
 
 ---
 
@@ -52,9 +52,12 @@ Cambios principales:
 | Python 3.10+ | Lenguaje base |
 | FastAPI | Framework web y OpenAPI |
 | Uvicorn | Servidor ASGI |
-| SQLAlchemy 2.x | ORM, relaciones y consultas con joins |
+| SQLAlchemy 2.x | ORM y consultas con joins |
 | Alembic | Migraciones de base de datos |
 | Pydantic v2 | Validación y serialización |
+| passlib + bcrypt | Hash seguro de contraseñas |
+| python-jose | Generación y validación de JWT |
+| slowapi | Rate limiting por IP |
 | SQLite | Base de datos relacional local |
 | Git / GitHub | Control de versiones |
 
@@ -62,34 +65,41 @@ Cambios principales:
 
 ## Instalación y ejecución
 
-### Instalar dependencias
+### 1. Instalar dependencias
 
 ```powershell
-cd "c:\Users\Sena\Documents\Adso3144585\DEVICE_SYSTEMS"
+cd "c:\Users\alexc\OneDrive\Documentos\Samuel\DEVICE_SYSTEMS"
 py -m pip install -r requirements.txt
 ```
 
-**Dependencias adicionales (EV10):** `alembic` agregado a `requirements.txt`.
+### 2. Configurar variables de entorno
 
-### Configurar y aplicar migraciones con Alembic
+Copiar `.env.example` a `.env` y ajustar valores:
 
-```bash
-# Inicializar Alembic (solo la primera vez, desde la raíz del proyecto)
-alembic init alembic
-
-# Generar migración automática a partir de los modelos
-alembic revision --autogenerate -m "create devices and loans tables"
-
-# Aplicar migraciones pendientes
-alembic upgrade head
-
-# Consultar historial de migraciones
-alembic history
+```env
+DATABASE_URL=sqlite:///./device_systems.db
+SECRET_KEY=your_secret_key_here
+ALGORITHM=HS256
+ACCESS_TOKEN_EXPIRE_MINUTES=30
 ```
 
-### Ejecutar el servidor
+### 3. Aplicar migraciones
 
-```bash
+```powershell
+py -m alembic upgrade head
+py -m alembic history
+```
+
+Migración de autenticación:
+
+```powershell
+py -m alembic revision --autogenerate -m "add authentication fields to users"
+py -m alembic upgrade head
+```
+
+### 4. Ejecutar el servidor
+
+```powershell
 py -m uvicorn app.main:app --reload
 ```
 
@@ -99,26 +109,37 @@ py -m uvicorn app.main:app --reload
 | Swagger UI | http://127.0.0.1:8000/docs |
 | ReDoc | http://127.0.0.1:8000/redoc |
 
-**Archivo de BD:** `device_systems.db` (en la raíz del proyecto).
+**Usuarios de prueba (contraseña por defecto: `ChangeMe123*`):**
+
+| Email | Rol |
+|-------|-----|
+| carlos@devicesystems.com | admin |
+| laura@devicesystems.com | support |
+| pedro@devicesystems.com | user |
 
 ---
 
-## Estructura del proyecto (EV10)
+## Estructura del proyecto (EV11)
 
 ```
 device_systems/
 ├── app/
 │   ├── main.py
+│   ├── auth/
+│   │   ├── auth_routes.py          # POST /register, /login, GET /me
+│   │   ├── auth_service.py         # Lógica de registro y autenticación
+│   │   └── security.py             # Hash, JWT create/decode
 │   ├── database/
-│   │   └── connection.py              # Engine, SessionLocal, Base, metadata
+│   │   └── connection.py
 │   ├── models/
-│   │   ├── user_model.py              # Modelo User + relación loans
-│   │   ├── device_model.py            # Modelo Device + relación loans
-│   │   └── loan_model.py              # Modelo Loan + FK user_id, device_id
+│   │   ├── user_model.py           # + hashed_password, role, is_active
+│   │   ├── device_model.py
+│   │   └── loan_model.py
 │   ├── schemas/
 │   │   ├── user_schema.py
-│   │   ├── device_schema.py           # DeviceCreate, DeviceUpdate, DeviceResponse
-│   │   └── loan_schema.py             # LoanCreate, LoanUpdate, LoanResponse, LoanDetailResponse
+│   │   ├── device_schema.py
+│   │   ├── loan_schema.py
+│   │   └── auth_schema.py          # UserRegister, Token, TokenData
 │   ├── routes/
 │   │   ├── user_routes.py
 │   │   ├── device_routes.py
@@ -127,207 +148,146 @@ device_systems/
 │   │   ├── user_service.py
 │   │   ├── device_service.py
 │   │   └── loan_service.py
-│   └── dependencies/
-│       └── database_dependency.py     # get_db()
+│   ├── dependencies/
+│   │   ├── database_dependency.py
+│   │   ├── auth_dependency.py      # OAuth2, roles
+│   │   └── rate_limiter.py
+│   └── middlewares/
+│       └── request_middleware.py   # X-Request-ID, X-Process-Time
 ├── alembic/
-│   ├── env.py                         # Configuración: URL BD + metadata
-│   └── versions/                      # Migraciones generadas
+│   └── versions/
+│       └── 81352877db7e_add_authentication_fields_to_users.py
+├── .env
+├── .env.example
 ├── alembic.ini
-├── device_systems.db
-├── imagenes/
 ├── requirements.txt
 └── README.md
 ```
 
 ---
 
-## Modelos SQLAlchemy y relaciones
-
-### Tabla `users` (heredada de EV09)
+## Modelo User actualizado
 
 | Campo | Tipo | Restricción |
 |-------|------|-------------|
 | `id` | Integer | Primary Key |
 | `name` | String | Obligatorio |
 | `email` | String | Único, obligatorio |
-| `role` | String | Obligatorio |
+| `role` | String | `admin` \| `support` \| `user` |
+| `hashed_password` | String | Obligatorio — **nunca se expone en respuestas** |
 | `is_active` | Boolean | default `True` |
 | `created_at` | DateTime | Fecha de creación |
 
-**Relación:** `loans = relationship("Loan", back_populates="user")`
-
-### Tabla `devices`
-
-| Campo | Tipo | Restricción |
-|-------|------|-------------|
-| `id` | Integer | Primary Key |
-| `name` | String | Obligatorio |
-| `serial_number` | String | Único, obligatorio |
-| `device_type` | String | Obligatorio (`laptop`, `tablet`, `proyector`, `cámara`, `router`, `monitor`) |
-| `brand` | String | Opcional |
-| `is_available` | Boolean | default `True` |
-| `created_at` | DateTime | Fecha de creación |
-
-**Relación:** `loans = relationship("Loan", back_populates="device")`
-
-### Tabla `loans`
-
-| Campo | Tipo | Restricción |
-|-------|------|-------------|
-| `id` | Integer | Primary Key |
-| `user_id` | Integer | Foreign Key → `users.id` |
-| `device_id` | Integer | Foreign Key → `devices.id` |
-| `loan_date` | DateTime | Fecha de préstamo |
-| `return_date` | DateTime | Opcional |
-| `status` | String | Obligatorio (`active`, `returned`, `overdue`) |
-
-**Relaciones:**
-
-```python
-user = relationship("User", back_populates="loans")
-device = relationship("Device", back_populates="loans")
-```
-
-### Diagrama de relaciones
-
-```
-User (1) ──────< (N) Loan (N) >────── (1) Device
-  │                    │                    │
-  id              user_id, device_id         id
-```
-
 ---
 
-## Tabla de endpoints
+## Autenticación OAuth2 + JWT
 
-### Users (heredado de EV09)
+### POST /auth/register
 
-| Método | Ruta | Descripción | Código éxito |
-|--------|------|-------------|--------------|
-| GET | `/users` | Listar usuarios (filtros + orden) | 200 |
-| GET | `/users/{user_id}` | Consultar por ID | 200 |
-| GET | `/users/{user_id}/loans` | Préstamos de un usuario (join) | 200 |
-| POST | `/users` | Crear usuario | 201 |
-| PUT | `/users/{user_id}` | Actualización completa | 200 |
-| PATCH | `/users/{user_id}` | Actualización parcial | 200 |
-| DELETE | `/users/{user_id}` | Eliminar usuario | 204 |
+Registra un usuario con contraseña segura (validada por Pydantic v2):
 
-### Devices
+- Mínimo 8 caracteres, mayúscula, minúscula, número, sin espacios.
+- Email único.
+- Rol permitido: `admin`, `support`, `user`.
 
-| Método | Ruta | Descripción | Código éxito |
-|--------|------|-------------|--------------|
-| GET | `/devices` | Listar dispositivos (filtros) | 200 |
-| GET | `/devices/{device_id}` | Consultar por ID | 200 |
-| GET | `/devices/{device_id}/loans` | Historial de préstamos del dispositivo | 200 |
-| POST | `/devices` | Crear dispositivo | 201 |
-| PUT | `/devices/{device_id}` | Actualización completa | 200 |
-| PATCH | `/devices/{device_id}` | Actualización parcial | 200 |
-| DELETE | `/devices/{device_id}` | Eliminar dispositivo | 204 |
+### POST /auth/login
 
-**Query parameters (GET /devices):**
-
-| Parámetro | Ejemplo | Descripción |
-|-----------|---------|-------------|
-| `device_type` | `?device_type=laptop` | Filtrar por tipo |
-| `is_available` | `?is_available=true` | Filtrar por disponibilidad |
-| `brand` | `?brand=lenovo` | Filtrar por marca |
-| `search` | `?search=thinkpad` | Búsqueda parcial en nombre |
-
-### Loans
-
-| Método | Ruta | Descripción | Código éxito |
-|--------|------|-------------|--------------|
-| GET | `/loans` | Listar préstamos (filtros) | 200 |
-| GET | `/loans/details` | Préstamos con datos de usuario y dispositivo (join) | 200 |
-| GET | `/loans/{loan_id}` | Consultar préstamo por ID | 200 |
-| POST | `/loans` | Crear préstamo (valida disponibilidad) | 201 |
-| PATCH | `/loans/{loan_id}/return` | Devolver dispositivo | 200 |
-
-**Query parameters (GET /loans):**
-
-| Parámetro | Ejemplo | Descripción |
-|-----------|---------|-------------|
-| `status` | `?status=active` | Filtrar por estado |
-| `user_email` | `?user_email=aprendiz@sena.edu.co` | Filtrar por correo del usuario |
-| `device_type` | `?device_type=laptop` | Filtrar por tipo de dispositivo |
-
----
-
-## Reglas de negocio — préstamos
-
-### POST /loans
-
-1. Validar que el **usuario exista** → 404 si no.
-2. Validar que el **dispositivo exista** → 404 si no.
-3. Validar que el dispositivo esté **disponible** (`is_available=True`) → 409 si no.
-4. Crear el préstamo con `status=active`.
-5. Cambiar `is_available` del dispositivo a `False`.
-
-### PATCH /loans/{loan_id}/return
-
-1. Validar que el **préstamo exista** → 404 si no.
-2. Validar que no esté ya **devuelto** → 409 si `status=returned`.
-3. Marcar préstamo como `returned` y asignar `return_date`.
-4. Cambiar `is_available` del dispositivo a `True`.
-
----
-
-## Ejemplo de respuesta con join (LoanDetailResponse)
+Autentica con `username` (email) y `password` (form-urlencoded). Respuesta:
 
 ```json
 {
-  "loan_id": 1,
-  "status": "active",
-  "loan_date": "2026-06-23T10:00:00",
-  "return_date": null,
-  "user": {
-    "id": 1,
-    "name": "Ana Pérez",
-    "email": "ana@sena.edu.co"
-  },
-  "device": {
-    "id": 3,
-    "name": "Laptop Lenovo ThinkPad",
-    "serial_number": "LEN-2024-001",
-    "device_type": "laptop"
+  "access_token": "eyJhbGciOiJIUzI1NiIs...",
+  "token_type": "bearer"
+}
+```
+
+### GET /auth/me
+
+Requiere cabecera `Authorization: Bearer <token>`. Retorna el perfil sin `hashed_password`.
+
+---
+
+## Protección de rutas por rol
+
+| Ruta | Protección requerida |
+|------|---------------------|
+| GET /users | Usuario autenticado |
+| GET /users/{user_id} | Usuario autenticado |
+| POST /devices | Admin o support |
+| PUT /devices/{device_id} | Admin o support |
+| DELETE /devices/{device_id} | Admin |
+| POST /loans | Usuario autenticado |
+| PATCH /loans/{loan_id}/return | Admin o support |
+| GET /loans/details | Admin o support |
+
+| Situación | Código HTTP |
+|-----------|-------------|
+| Token inválido o ausente | 401 Unauthorized |
+| Rol sin permisos | 403 Forbidden |
+| Límite de peticiones excedido | 429 Too Many Requests |
+
+---
+
+## CORS configurado
+
+```python
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://localhost:3000"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+```
+
+### ¿Por qué no usar `allow_origins=["*"]` en producción con credenciales?
+
+Cuando `allow_credentials=True`, el navegador envía cookies y cabeceras de autorización al origen permitido. Si se usa `"*"` como origen, **cualquier sitio web** podría hacer peticiones autenticadas a la API desde el navegador del usuario (ataques CSRF cross-origin). Por eso en producción se deben listar **explícitamente** los dominios del frontend autorizados (por ejemplo, `https://app.midominio.com`), nunca el comodín `"*"`.
+
+---
+
+## Middleware personalizado
+
+El `RequestMiddleware` agrega en cada respuesta:
+
+| Cabecera | Ejemplo | Propósito |
+|----------|---------|-----------|
+| `X-App-Name` | `device_systems` | Identificación de la API |
+| `X-Process-Time` | `0.004215` | Tiempo de procesamiento en segundos |
+| `X-Request-ID` | `8f42e9c1-...` | Trazabilidad / correlation ID |
+
+También registra en consola: método, ruta, código de estado y tiempo.
+
+---
+
+## Rate limiting (slowapi)
+
+| Endpoint | Límite |
+|----------|--------|
+| POST /auth/login | 5 solicitudes / minuto |
+| POST /auth/register | 3 solicitudes / minuto |
+| GET /users | 30 solicitudes / minuto |
+| POST /loans | 10 solicitudes / minuto |
+
+Al superar el límite, la API responde **429 Too Many Requests**.
+
+**Prueba de rate limiting (PowerShell):**
+
+```powershell
+for ($i=1; $i -le 6; $i++) {
+  try {
+    Invoke-WebRequest -Uri "http://127.0.0.1:8000/auth/login" `
+      -Method POST `
+      -Body "username=carlos@devicesystems.com&password=ChangeMe123*" `
+      -ContentType "application/x-www-form-urlencoded" -UseBasicParsing
+    Write-Host "$i OK"
+  } catch {
+    Write-Host "$i FAIL $($_.Exception.Response.StatusCode.value__)"
   }
 }
 ```
 
----
-
-## Códigos de estado HTTP
-
-| Situación | Código |
-|-----------|--------|
-| Consulta / actualización / devolución exitosa | 200 OK |
-| Usuario, dispositivo o préstamo creado | 201 Created |
-| Eliminación exitosa | 204 No Content |
-| Recurso no encontrado (usuario, dispositivo, préstamo) | 404 Not Found |
-| Número de serie duplicado, filtros inválidos | 400 Bad Request |
-| Dispositivo no disponible, préstamo ya devuelto | 409 Conflict |
-| Validación Pydantic | 422 Unprocessable Entity |
-
----
-
-## Configuración de Alembic
-
-Archivos clave:
-
-| Archivo | Propósito |
-|---------|-----------|
-| `alembic.ini` | URL de conexión a la base de datos |
-| `alembic/env.py` | Importa `Base.metadata` y modelos de `app/models/` |
-| `alembic/versions/*.py` | Scripts de migración generados |
-
-Comandos de evidencia:
-
-```bash
-alembic init alembic
-alembic revision --autogenerate -m "create devices and loans tables"
-alembic upgrade head
-alembic history
-```
+Resultado esperado: las primeras 5 peticiones responden 200; a partir de la 6.ª, **429**.
 
 ---
 
@@ -335,132 +295,77 @@ alembic history
 
 | # | Escenario | Resultado esperado |
 |---|-----------|-------------------|
-| 1 | Ejecutar migraciones con Alembic | Tablas `users`, `devices`, `loans` creadas |
-| 2 | Crear usuario (POST `/users`) | 201 Created |
-| 3 | Crear dispositivo (POST `/devices`) | 201 Created |
-| 4 | Crear préstamo (POST `/loans`) | 201; dispositivo `is_available=false` |
-| 5 | Prestar dispositivo no disponible | 409 Conflict |
-| 6 | Listar préstamos con join (GET `/loans/details`) | 200 con user + device |
-| 7 | Filtrar préstamos por estado (`?status=active`) | 200 filtrado |
-| 8 | Filtrar por tipo de dispositivo (`?device_type=laptop`) | 200 filtrado |
-| 9 | Consultar préstamos de un usuario (`GET /users/{id}/loans`) | 200 |
-| 10 | Devolver dispositivo (`PATCH /loans/{id}/return`) | 200; status=returned |
-| 11 | Verificar dispositivo disponible de nuevo | GET device → `is_available=true` |
-| 12 | Historial de préstamos del dispositivo (`GET /devices/{id}/loans`) | 200 |
+| 1 | Registro de usuario (`POST /auth/register`) | 201 Created |
+| 2 | Registro con contraseña débil | 422 Unprocessable Entity |
+| 3 | Registro con email duplicado | 400 Bad Request |
+| 4 | Login correcto (`POST /auth/login`) | 200 + `access_token` |
+| 5 | Login con contraseña incorrecta | 401 Unauthorized |
+| 6 | Consulta `/auth/me` con token válido | 200 + datos del usuario |
+| 7 | Acceso a ruta protegida sin token | 401 Unauthorized |
+| 8 | Acceso con token inválido | 401 Unauthorized |
+| 9 | Acceso con rol sin permisos (ej. user DELETE /devices) | 403 Forbidden |
+| 10 | Crear dispositivo con rol support/admin | 201 Created |
+| 11 | Eliminar dispositivo con rol user | 403 Forbidden |
+| 12 | Cabeceras del middleware en cualquier respuesta | X-App-Name, X-Process-Time, X-Request-ID |
+| 13 | Rate limiting en `/auth/login` | 429 al superar 5/min |
+| 14 | Swagger con OAuth2 | Botón Authorize + esquema Bearer |
 
 ---
 
-## Evolución EV09 → EV10
+## Evolución EV10 → EV11
 
-| EV09 | EV10 |
+| EV10 | EV11 |
 |------|------|
-| Solo recurso `/users` | Recursos `/users`, `/devices`, `/loans` |
-| Tabla creada con `create_all()` | Migraciones versionadas con **Alembic** |
-| Sin relaciones entre modelos | `User` ↔ `Loan` ↔ `Device` con FK y `relationship()` |
-| Consultas simples sobre una tabla | Consultas con **joins** y filtros avanzados |
-| Versión 3.0.0 | Versión **4.0.0** |
+| Endpoints públicos | Rutas protegidas con JWT |
+| Sin contraseñas | Hash bcrypt con passlib |
+| Sin roles en autorización | Autorización por rol (admin/support/user) |
+| Sin rate limiting | slowapi en endpoints críticos |
+| Sin middleware de trazabilidad | RequestMiddleware con cabeceras |
+| Sin CORS explícito | CORSMiddleware para frontend local |
+| Versión 4.0.0 | Versión **3.0.0** (seguridad) |
 
 ---
 
 ## Evidencias de aprendizaje
 
-Capturas en la carpeta **`imagenes/ev10/`**.
+Capturas en la carpeta **`imagenes/ev11/`** (agregar según la guía):
 
-### Alembic — migraciones
-
-`alembic init` ya estaba configurado; la captura muestra que la carpeta `alembic/` existe.
-
-![Alembic init](imagenes/ev10/40-alembic-init.png)
-
-Generación automática de la migración:
-
-![Alembic revision autogenerate](imagenes/ev10/41-alembic-revision.png)
-
-Aplicación de la migración:
-
-![Alembic upgrade head](imagenes/ev10/42-alembic-upgrade.png)
-
-Historial de migraciones:
-
-![Alembic history](imagenes/ev10/42b-alembic-history.png)
-
-### Swagger UI — documentación OpenAPI v4.0.0
-
-Tag **Users**:
-
-![Swagger Users](imagenes/ev10/44-swagger-users.png)
-
-Tag **Devices**:
-
-![Swagger Devices](imagenes/ev10/44-swagger-devices.png)
-
-Tag **Loans**:
-
-![Swagger Loans](imagenes/ev10/44-swagger-loans.png)
-
-Schemas Pydantic (Device, Loan, User):
-
-![Swagger Schemas 1](imagenes/ev10/44-swagger-schemas-1.png)
-
-![Swagger Schemas 2](imagenes/ev10/44-swagger-schemas-2.png)
-
-### Pruebas funcionales en Swagger
-
-**POST /users** — Crear usuario:
-
-![POST /users](imagenes/ev10/45-crear-usuario.png)
-
-**POST /devices** — Crear dispositivo:
-
-![POST /devices](imagenes/ev10/46-crear-dispositivo.png)
-
-**POST /loans** — Crear préstamo:
-
-![POST /loans](imagenes/ev10/47-crear-prestamo.png)
-
-### Resumen de evidencias EV10
-
-| # | Archivo | Estado |
-|---|---------|--------|
-| 40 | `40-alembic-init.png` | ✅ |
-| 41 | `41-alembic-revision.png` | ✅ |
-| 42 | `42-alembic-upgrade.png` | ✅ |
-| 42b | `42b-alembic-history.png` | ✅ |
-| 44 | Swagger (users, devices, loans, schemas) | ✅ |
-| 45 | `45-crear-usuario.png` | ✅ |
-| 46 | `46-crear-dispositivo.png` | ✅ |
-| 47 | `47-crear-prestamo.png` | ✅ |
-
-### EV09 y anteriores — referencia
-
-Ver capturas `01`–`34` en `imagenes/` (documentación de actividades previas).
+| # | Evidencia | Archivo sugerido |
+|---|-----------|-----------------|
+| 1 | Estructura del proyecto | `01-estructura-proyecto.png` |
+| 2 | Migración Alembic aplicada | `02-alembic-migration.png` |
+| 3 | Registro de usuario | `03-registro-usuario.png` |
+| 4 | Login y token JWT | `04-login-token.png` |
+| 5 | GET /auth/me | `05-auth-me.png` |
+| 6 | Acceso sin token (401) | `06-sin-token-401.png` |
+| 7 | Rol sin permisos (403) | `07-sin-permisos-403.png` |
+| 8 | Swagger con OAuth2 | `08-swagger-oauth2.png` |
+| 9 | Cabeceras del middleware | `09-middleware-headers.png` |
+| 10 | Rate limiting (429) | `10-rate-limiting-429.png` |
 
 ---
 
 ## Reflexión final
 
-Esta actividad permitió comprender cómo **evolucionar** una API REST desde un CRUD con una sola tabla hacia un sistema con **relaciones**, **integridad referencial** y **consultas más potentes**.
+La seguridad en APIs REST no es un complemento opcional: es un requisito fundamental cuando la API expone datos sensibles y se consume desde aplicaciones frontend.
 
-- **Alembic** permite versionar cambios estructurales de la BD de forma controlada, sin perder datos ni recrear tablas manualmente.
-- Las **relaciones SQLAlchemy** (`ForeignKey`, `relationship`, `back_populates`) modelan la realidad del negocio: un usuario puede tener muchos préstamos y un dispositivo puede aparecer en varios registros históricos.
-- Las **consultas con joins** combinan información de varias tablas en una sola respuesta, evitando múltiples peticiones al cliente.
-- Los **filtros avanzados** (`where`, `like`, `and_`, `or_`) hacen la API flexible para búsquedas reales.
-- Separar **reglas de negocio** (disponibilidad del dispositivo, estado del préstamo) en la capa de servicios mantiene la API consistente y predecible.
+- **Autenticación OAuth2 + JWT** permite identificar al usuario en cada petición sin mantener sesiones en el servidor.
+- **Hash de contraseñas** garantiza que, aunque la base de datos sea comprometida, las contraseñas originales no puedan recuperarse.
+- **Autorización por roles** limita las operaciones según el perfil del usuario, aplicando el principio de mínimo privilegio.
+- **Rate limiting** protege contra abuso y ataques de fuerza bruta en login y registro.
+- **Middleware y CORS** mejoran la trazabilidad y controlan qué clientes pueden consumir la API desde el navegador.
+- **Validaciones Pydantic v2** rechazan datos inválidos antes de que lleguen a la lógica de negocio.
 
-El modelado relacional en APIs REST es fundamental para sistemas backend profesionales donde los datos están interconectados y deben consultarse de forma eficiente y segura.
+Implementar estas capas transforma una API funcional en una API **profesional, controlada y preparada para producción**.
 
 ---
 
 ## Rama de trabajo
 
-```text
-feature/GA1-EV10-alembic-relaciones
-```
-
 Rama de entrega para unificar con `main` (según guía de la actividad):
 
 ```text
-device_systems_alembic_relaciones
+device_systems_security
 ```
 
 **Material de apoyo:** [Guía de aprendizaje – Material de apoyo](https://educated-show-144.notion.site/Guia-de-aprendizaje-Material-de-apoyo-2414671e02a180eebe92d827e2f7c8d1)

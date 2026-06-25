@@ -2,7 +2,9 @@ from datetime import datetime
 from enum import Enum
 from typing import Optional
 
-from pydantic import BaseModel, EmailStr, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
+
+from app.schemas.validators import validate_password_strength
 
 
 class RoleEnum(str, Enum):
@@ -17,6 +19,7 @@ ALLOWED_ROLES = frozenset({"admin", "support", "user"})
 class UserCreate(BaseModel):
     name: str
     email: EmailStr
+    password: str = Field(..., description="Contraseña segura (mín. 8 caracteres, mayúscula, minúscula y número)")
     role: RoleEnum
     is_active: bool = True
 
@@ -27,11 +30,17 @@ class UserCreate(BaseModel):
             raise ValueError("El nombre debe tener al menos 3 caracteres")
         return v.strip()
 
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, v: str) -> str:
+        return validate_password_strength(v)
+
     model_config = {
         "json_schema_extra": {
             "example": {
                 "name": "Ana Torres",
                 "email": "ana.torres@devicesystems.com",
+                "password": "SecurePass1",
                 "role": "admin",
                 "is_active": True,
             }

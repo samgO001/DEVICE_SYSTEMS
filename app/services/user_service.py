@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.models.user_model import User
 from app.schemas.user_schema import ALLOWED_ROLES, UserCreate, UserPatch, UserUpdate
+from app.auth.security import get_password_hash
 
 
 def get_user_by_id(db: Session, user_id: int) -> User | None:
@@ -72,6 +73,7 @@ def create_user(db: Session, payload: UserCreate) -> User:
         name=payload.name,
         email=payload.email,
         role=payload.role.value,
+        hashed_password=get_password_hash(payload.password),
         is_active=payload.is_active,
     )
 
