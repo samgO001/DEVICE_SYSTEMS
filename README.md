@@ -402,3 +402,7 @@ device_systems_security
 ```
 
 **Material de apoyo:** [Guía de aprendizaje – Material de apoyo](https://educated-show-144.notion.site/Guia-de-aprendizaje-Material-de-apoyo-2414671e02a180eebe92d827e2f7c8d1)
+
+
+
+Video EV11: https://drive.google.com/file/d/1kT2lTqIUIXnElXEQUkl36LgChniqK99z/view?usp=sharing
