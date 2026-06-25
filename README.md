@@ -164,6 +164,10 @@ device_systems/
 └── README.md
 ```
 
+Captura de la estructura del proyecto en VS Code:
+
+![Estructura del proyecto EV11](imagenes/ev11/01-estructura-proyecto.png)
+
 ---
 
 ## Modelo User actualizado
@@ -328,20 +332,49 @@ Resultado esperado: las primeras 5 peticiones responden 200; a partir de la 6.ª
 
 ## Evidencias de aprendizaje
 
-Capturas en la carpeta **`imagenes/ev11/`** (agregar según la guía):
+Capturas en la carpeta **`imagenes/ev11/`**.
 
-| # | Evidencia | Archivo sugerido |
-|---|-----------|-----------------|
-| 1 | Estructura del proyecto | `01-estructura-proyecto.png` |
-| 2 | Migración Alembic aplicada | `02-alembic-migration.png` |
-| 3 | Registro de usuario | `03-registro-usuario.png` |
-| 4 | Login y token JWT | `04-login-token.png` |
-| 5 | GET /auth/me | `05-auth-me.png` |
-| 6 | Acceso sin token (401) | `06-sin-token-401.png` |
-| 7 | Rol sin permisos (403) | `07-sin-permisos-403.png` |
-| 8 | Swagger con OAuth2 | `08-swagger-oauth2.png` |
-| 9 | Cabeceras del middleware | `09-middleware-headers.png` |
-| 10 | Rate limiting (429) | `10-rate-limiting-429.png` |
+### Estructura del proyecto
+
+![Estructura del proyecto](imagenes/ev11/01-estructura-proyecto.png)
+
+Se observan las carpetas `auth/`, `middlewares/`, `dependencies/auth_dependency.py`, `schemas/auth_schema.py` y la migración `81352877db7e_add_authentication_fields_to_users.py`.
+
+### Swagger/OpenAPI — tags Auth y Users
+
+Documentación v3.0.0 con botón **Authorize** y rutas protegidas (icono de candado en `/auth/me` y `/users`):
+
+![Swagger Auth y Users](imagenes/ev11/02-swagger-auth-users.png)
+
+### Swagger/OpenAPI — tags Devices y Loans
+
+Todos los endpoints de dispositivos y préstamos requieren autenticación JWT:
+
+![Swagger Devices y Loans](imagenes/ev11/03-swagger-devices-loans.png)
+
+### Rutas protegidas y validaciones
+
+Detalle de `PATCH` y `DELETE /devices/{device_id}` con candado de OAuth2 y validación Pydantic (`device_id` mínimo 1):
+
+![Rutas protegidas en Swagger](imagenes/ev11/04-swagger-rutas-protegidas.png)
+
+### Esquema OAuth2 en Swagger
+
+Modal **Available authorizations** con flujo `OAuth2PasswordBearer`, token URL `/auth/login` y campos `username` / `password`:
+
+![OAuth2 Authorize en Swagger](imagenes/ev11/05-swagger-oauth2-authorize.png)
+
+### Resumen de evidencias EV11
+
+| # | Archivo | Estado |
+|---|---------|--------|
+| 01 | `01-estructura-proyecto.png` | ✅ |
+| 02 | `02-swagger-auth-users.png` | ✅ |
+| 03 | `03-swagger-devices-loans.png` | ✅ |
+| 04 | `04-swagger-rutas-protegidas.png` | ✅ |
+| 05 | `05-swagger-oauth2-authorize.png` | ✅ |
+
+> **Pendientes opcionales:** migración Alembic, registro/login, `/auth/me`, respuestas 401/403, cabeceras del middleware y rate limiting (429). Puedes agregarlas con los nombres sugeridos en `imagenes/ev11/README.md`.
 
 ---
 
